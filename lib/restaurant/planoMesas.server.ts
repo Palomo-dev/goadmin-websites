@@ -10,7 +10,7 @@
  */
 
 import { cache } from 'react'
-import { createAdminClient } from '@/lib/supabase/server'
+import { createLecturaClient } from '@/lib/supabase/server'
 import { cacheStructural, CONTENT_TTL } from '@/lib/supabase/cache'
 import { leerPlanoPublico, type PlanoSede } from './planoMesas'
 
@@ -18,7 +18,7 @@ import { leerPlanoPublico, type PlanoSede } from './planoMesas'
 export const RPC_PLANO_PUBLICO = 'get_restaurant_floor_plan_public'
 
 async function getPlanosMesasUncached(organizationId: number, branchIds: number[]): Promise<Record<number, PlanoSede>> {
-  const supabase = createAdminClient()
+  const supabase = createLecturaClient()
   if (!supabase) {
     console.error('[planoMesas] Falta SUPABASE_SERVICE_ROLE_KEY: no se lee el plano de mesas')
     return {}

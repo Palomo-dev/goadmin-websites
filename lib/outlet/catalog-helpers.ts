@@ -1,4 +1,4 @@
-import { createAdminClient, createPublicClient } from '@/lib/supabase/server'
+import { createLecturaClient, createPublicClient } from '@/lib/supabase/server'
 
 /**
  * Obtiene los IDs de categorías permitidas para un outlet.
@@ -17,7 +17,7 @@ export async function getAllowedCategoryIds(
   // undefined → null indica "no filtrar" (la query de productos no aplica .in).
   if (branchId === undefined) return null
 
-  const supabase = createAdminClient() || createPublicClient()
+  const supabase = createLecturaClient() || createPublicClient()
   let query = supabase
     .from('categories')
     .select('id')

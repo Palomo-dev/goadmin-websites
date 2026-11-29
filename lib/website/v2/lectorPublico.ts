@@ -19,14 +19,14 @@
  * Columnas verificadas por MCP el 2026-10-05:
  * - website_site_states: id, organization_id, branch_id, v2_adopted, published_revision_id, …
  * - website_site_revisions: id, site_state_id, organization_id, schema_version, document, …
- * Las tablas no admiten anon: se lee con `createAdminClient()` (service role) y SIEMPRE filtrando
+ * Las tablas no admiten anon: se lee con `createLecturaClient()` (service role) y SIEMPRE filtrando
  * por `organization_id`, que sale del host (getOrgContext), nunca del body ni de la query.
  */
 import { cache } from 'react'
 import { unstable_cache } from 'next/cache'
 import { normalizarDocumentoPublico } from './normalizarDocumento'
-import { createAdminClient } from '@/lib/supabase/server'
-import { cacheStructural, CONTENT_TTL } from '@/lib/supabase/cache'
+import { createLecturaClient } from '@/lib/supabase/server'
+import { cacheStructural, CONTENT_TTL, protegerCarga } from '@/lib/supabase/cache'
 import type { WebsitePageWithSections } from '@/types/database'
 import { validarDocumentoSitio, VERSION_ESQUEMA_DOCUMENTO, type DocumentoSitio } from './contrato/documentoSitio'
 import { sitioVistaPreviaDe } from './vistaPreviaBorrador'
@@ -72,7 +72,7 @@ function sedeValida(branchId: number | null | undefined): branchId is number {
 }
 
 async function leerEstadosSinCache(organizationId: number, sede: number | null): Promise<FilaEstado[]> {
-  const supabase = createAdminClient()
+  const supabase = createLecturaClient()
   if (!supabase) {
     // Sin service role las tablas V2 no son legibles (no admiten anon): todo sale por legacy.
     console.error('[sitio-v2] Sin SUPABASE_SERVICE_ROLE_KEY: no se puede leer website_site_states')
@@ -91,7 +91,7 @@ async function leerEstadosSinCache(organizationId: number, sede: number | null):
 
 function leerEstados(organizationId: number, sede: number | null): Promise<FilaEstado[]> {
   return unstable_cache(
-    () => leerEstadosSinCache(organizationId, sede),
+    () => protegerCarga('sitio-v2-estados', [organizationId, sede], () => leerEstadosSinCache(organizationId, sede)),
     ['sitio-v2-estados', String(organizationId), sede === null ? 'principal' : String(sede)],
     { revalidate: CONTENT_TTL, tags: [TAG_SITIOS_V2, tagEstadosV2Org(organizationId)] }
   )()
@@ -102,7 +102,7 @@ async function leerRevisionSinCache(
   siteStateId: string,
   revisionId: string
 ): Promise<ResultadoRevision> {
-  const supabase = createAdminClient()
+  const supabase = createLecturaClient()
   if (!supabase) return { ok: false, errores: [{ ruta: '', codigo: 'sin_service_role' }] }
   const { data, error } = await (supabase as any)
     .from('website_site_revisions')
@@ -131,7 +131,7 @@ function leerRevision(organizationId: number, siteStateId: string, revisionId: s
   // Inmutable: la clave es el id de la revisión. Ojo: Next no guarda entradas > 2 MB; un
   // documento cerca del límite del contrato (2 MB) se volvería a leer en cada petición.
   return unstable_cache(
-    () => leerRevisionSinCache(organizationId, siteStateId, revisionId),
+    () => protegerCarga('sitio-v2-revision', [organizationId, siteStateId, revisionId], () => leerRevisionSinCache(organizationId, siteStateId, revisionId)),
     ['sitio-v2-revision', String(organizationId), siteStateId, revisionId],
     { revalidate: TTL_REVISION, tags: [TAG_SITIOS_V2, tagSitioV2(siteStateId)] }
   )()
@@ -237,7 +237,7 @@ export interface SitioBorradorV2 {
  * organization_id, schema_version, document. `null` si no existe o no cumple el contrato.
  */
 export async function getSitioBorradorV2(organizationId: number, siteStateId: string): Promise<SitioBorradorV2 | null> {
-  const supabase = createAdminClient()
+  const supabase = createLecturaClient()
   if (!supabase) {
     console.error('[sitio-v2] Sin SUPABASE_SERVICE_ROLE_KEY: no se puede leer el borrador de la vista previa')
     return null
@@ -317,7 +317,7 @@ const getCategoriasPorIdsSinCache = async (
 ): Promise<CategoriaMenu[]> => {
   const ids = idsOrdenados.split(',').map(Number).filter((n) => Number.isInteger(n) && n > 0)
   if (ids.length === 0) return []
-  const supabase = createAdminClient()
+  const supabase = createLecturaClient()
   if (!supabase) return []
   const { data, error } = await (supabase as any)
     .from('categories')

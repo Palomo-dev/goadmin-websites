@@ -1,7 +1,7 @@
 import { estadoVentaPlan, ordenPorDefecto, type EstadoVentaPlan } from '@/lib/website/v2/contrato/paginaMembresias'
 import { urlPublicaStorage } from '@/lib/storage/urlPublica'
 import { cache } from 'react'
-import { createAdminClient, createPublicClient } from './server'
+import { createLecturaClient, createPublicClient } from './server'
 import type { Organization, WebsiteSettings, OrganizationWithDetails, WebsitePage, WebsitePageWithSections, WebsitePageWithChildren, WebsiteMenu, WebsiteMenuItem, WebsiteMenuItemWithChildren, WebsiteMenuWithItems } from '@/types/database'
 import { filterStockByBranches, isOutOfStock } from '@/lib/stock'
 import { expandirCategorias, type PedidoListado } from '@/lib/products/fuenteListado'
@@ -16,9 +16,10 @@ import { exigeEleccion, type GrupoReglas } from '@/lib/products/modificadores'
 import { normalizarNombre, type OrdenAtributos } from '@/lib/products/ordenAtributos'
 import { descendientesPorNivel, fotosDeRespaldo, hijasPorPadre, type NodoCategoria } from '@/lib/website/fotoCategoria'
 import { ZONA_RESPALDO, type DatosGuia, type GuiaNormalizada } from '@/lib/orders/consultaGuia'
+import { recortarDescripciones } from '@/lib/products/descripcionListado'
 
 function getSupabaseForPublicRead() {
-  return createAdminClient() || createPublicClient()
+  return createLecturaClient() || createPublicClient()
 }
 
 /** Tope de productos con precio de sede que se resuelven por petición (2 lotes de la RPC). */
@@ -428,6 +429,12 @@ export const PRODUCT_LIST_COLUMNS = [
   'brand', 'reference', 'track_serial', 'serial_pattern',
   'auto_generate_serial', 'warranty_months', 'rating_avg', 'reviews_count',
   'weight_kg', 'length_cm', 'width_cm', 'height_cm',
+].join(', ')
+
+/** Listado + columnas de venta por peso/medida, servicio y especificaciones (favoritos, re-pedidos, por id). */
+export const PRODUCT_COLUMNS_POR_ID = [
+  PRODUCT_LIST_COLUMNS,
+  'service_type', 'sale_mode', 'qty_decimals', 'price_ref_qty', 'price_ref_unit_code', 'min_sale_qty', 'specifications',
 ].join(', ')
 
 /**
@@ -884,10 +891,11 @@ const getOrganizationProductsUncached = async (organizationId: number, limit = 1
     : await getWebStockBranchIds(organizationId)
 
   // Variantes (para "Elegir" y el badge) y ventas (para ordenar por vendidos).
-  return aplicarCartaSede(filterStockByBranches(
+  // Descripción recortada: la entrada de caché queda < 2 MB (ver descripcionListado.ts).
+  return recortarDescripciones(aplicarCartaSede(filterStockByBranches(
     normalizeProductPrices(await enrichListing(supabase, organizationId, data || [])),
     stockBranchIds
-  ), cartaSede)
+  ), cartaSede))
 }
 
 /**
@@ -948,10 +956,10 @@ const getOrganizationProductsInCategoriesUncached = async (
     ? [branchId]
     : await getWebStockBranchIds(organizationId)
 
-  return aplicarCartaSede(filterStockByBranches(
+  return recortarDescripciones(aplicarCartaSede(filterStockByBranches(
     normalizeProductPrices(await enrichListing(supabase, organizationId, data || [])),
     stockBranchIds,
-  ), cartaSede)
+  ), cartaSede))
 }
 
 /**
@@ -1179,9 +1187,9 @@ const getOfferProductsUncached = async (organizationId: number, limit = 500, bra
     : await getWebStockBranchIds(organizationId)
 
   // 4. Ordenar por ventas (descendente) y limitar
-  return filterStockByBranches(enriched, stockBranchIds)
+  return recortarDescripciones(filterStockByBranches(enriched, stockBranchIds)
     .sort((a: any, b: any) => b.sales_count - a.sales_count)
-    .slice(0, limit)
+    .slice(0, limit))
 }
 
 /**
@@ -2812,10 +2820,12 @@ export async function getProductsByIds(productIds: number[], organizationId: num
   if (!productIds.length) return []
   const supabase = getSupabaseForPublicRead()
 
+  // Columnas explícitas (antes `*`): sin `busqueda_*` (≈1/3 del peso), cuentas contables ni
+  // datos de báscula, que la tienda no usa. Sí las de venta por peso/medida y especificaciones.
   let query = supabase
     .from('products')
     .select(`
-      *,
+      ${PRODUCT_COLUMNS_POR_ID},
       product_prices (id, price, compare_price, effective_to),
       product_images (
         id, storage_path, is_primary, display_order, shared_image_id,

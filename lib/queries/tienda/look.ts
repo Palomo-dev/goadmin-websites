@@ -17,7 +17,7 @@
  */
 
 import { cache } from 'react'
-import { createAdminClient, createPublicClient } from '@/lib/supabase/server'
+import { createLecturaClient, createPublicClient } from '@/lib/supabase/server'
 import { cacheCatalog } from '@/lib/supabase/cache'
 import { countVariantsByParent, getCartaSedeParaListado, getWebStockBranchIds, normalizeProductPrices } from '@/lib/supabase/queries'
 import { getAllowedCategoryIds } from '@/lib/outlet/catalog-helpers'
@@ -57,7 +57,7 @@ async function getCompletaElLookUncached(
   pedido: PedidoLook,
   branchId: number | null | undefined,
 ): Promise<any[]> {
-  const supabase = createAdminClient() || createPublicClient()
+  const supabase = createLecturaClient() || createPublicClient()
   const limit = Math.max(1, Math.min(8, pedido.limit))
 
   // Categorías del outlet (F3-R3): la misma regla que los relacionados.

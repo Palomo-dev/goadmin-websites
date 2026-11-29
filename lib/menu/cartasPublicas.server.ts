@@ -18,7 +18,7 @@
  * Solo servidor. La organización sale del host (getOrgContext), nunca del cliente.
  */
 import { cache } from 'react'
-import { createAdminClient } from '@/lib/supabase/server'
+import { createLecturaClient } from '@/lib/supabase/server'
 import { cacheStructural, CONTENT_TTL } from '@/lib/supabase/cache'
 import { leerCartasPublicas, type CartasPublicas } from './cartasPublicas'
 
@@ -31,7 +31,7 @@ function noExiste(error: { code?: string; message?: string } | null): boolean {
 }
 
 async function getCartasPublicasSinCache(organizationId: number, branchId: number | null): Promise<CartasPublicas | null> {
-  const supabase = createAdminClient()
+  const supabase = createLecturaClient()
   if (!supabase) return null
   const ahora = new Date().toISOString()
   const base = { p_org: organizationId, p_branch: branchId, p_at: ahora }

@@ -16,7 +16,7 @@
  */
 
 import { cache } from 'react'
-import { createAdminClient } from '@/lib/supabase/server'
+import { createLecturaClient } from '@/lib/supabase/server'
 import { cacheStructural, CONTENT_TTL } from '@/lib/supabase/cache'
 import { parseSedesRestaurante, type SedesRestaurante } from './sedes-modelo'
 
@@ -31,7 +31,7 @@ const SELECT_SEDES = [
 ].join(', ')
 
 async function getSedesRestauranteUncached(organizationId: number): Promise<SedesRestaurante | null> {
-  const supabase = createAdminClient()
+  const supabase = createLecturaClient()
   if (!supabase) {
     console.error('[sedes] Falta SUPABASE_SERVICE_ROLE_KEY: no se leen las sedes')
     return null
@@ -83,7 +83,7 @@ export interface SedeWeb {
  * Columnas verificadas por MCP el 2026-10-06 (`branches`).
  */
 async function getSedesWebUncached(organizationId: number): Promise<SedeWeb[]> {
-  const supabase = createAdminClient()
+  const supabase = createLecturaClient()
   if (!supabase) {
     console.error('[sedes] Falta SUPABASE_SERVICE_ROLE_KEY: no se leen las sedes publicadas')
     return []

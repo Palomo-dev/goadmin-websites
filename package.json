@@ -18,6 +18,7 @@
     "verify:galeria-scroll": "node --experimental-strip-types --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/verify-galeria-scroll.mjs",
     "verify:numero-pedido": "node --experimental-strip-types --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/verify-numero-pedido.mjs",
     "verify:redireccion-principal": "node --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/verify-redireccion-principal.mjs",
+    "verify:middleware-tiempos": "node --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/verify-middleware-tiempos.mjs",
     "verify:pasarelas-bold-mp": "node --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/verify-pasarelas-bold-mp.mjs",
     "verify:uso-pasarela": "node --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/verify-uso-pasarela.mjs",
     "verify:intentos-pago": "node --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/verify-intentos-pago.mjs",

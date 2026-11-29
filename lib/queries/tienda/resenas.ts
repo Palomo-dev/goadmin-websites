@@ -30,14 +30,14 @@
  */
 
 import { cache } from 'react'
-import { createAdminClient, createPublicClient } from '@/lib/supabase/server'
+import { createLecturaClient, createPublicClient } from '@/lib/supabase/server'
 import { cacheCatalog } from '@/lib/supabase/cache'
 import type { FuenteResumen, ResumenResenas } from '@/lib/website/portadaTienda'
 
 const ESTRELLAS = [1, 2, 3, 4, 5] as const
 
 function cliente() {
-  return createAdminClient() || createPublicClient()
+  return createLecturaClient() || createPublicClient()
 }
 
 /** Conteo exacto de una estrella, sin filas. Lanza si la lectura falla. */

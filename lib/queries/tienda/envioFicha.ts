@@ -12,14 +12,14 @@
  */
 
 import { cache } from 'react'
-import { createAdminClient, createPublicClient } from '@/lib/supabase/server'
+import { createLecturaClient, createPublicClient } from '@/lib/supabase/server'
 import { cacheStructural, SETTINGS_TTL } from '@/lib/supabase/cache'
 import type { PromesaZona } from '@/components/sections/product-detail/anclasFicha'
 
 export const SELECT_ZONAS_ENVIO_FICHA = 'promise_min_minutes, promise_max_minutes, free_shipping_from'
 
 async function getZonasEnvioFichaUncached(organizationId: number): Promise<PromesaZona[]> {
-  const supabase = createAdminClient() || createPublicClient()
+  const supabase = createLecturaClient() || createPublicClient()
   const { data, error } = await (supabase as any)
     .from('shipping_zones')
     .select(SELECT_ZONAS_ENVIO_FICHA)

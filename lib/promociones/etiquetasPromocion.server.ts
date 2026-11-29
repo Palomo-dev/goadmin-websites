@@ -22,7 +22,7 @@
  * Service role (sin RLS): `organizationId` sale del contexto del host, nunca del cliente.
  */
 import { cache } from 'react'
-import { createAdminClient, createPublicClient } from '@/lib/supabase/server'
+import { createLecturaClient, createPublicClient } from '@/lib/supabase/server'
 import { cacheCatalog } from '@/lib/supabase/cache'
 import { getOrganizationBranches } from '@/lib/supabase/queries'
 import { sedeDePedidoWeb } from '@/lib/orders/pedidoWeb'
@@ -34,7 +34,7 @@ export const SELECT_PROMOS_ETIQUETA =
   'id, name, description, promotion_type, discount_value, buy_quantity, get_quantity, min_purchase_amount, min_purchase_scope, min_quantity, repeat_every_quantity, max_discount_amount, bundle_price, applies_to, start_date, end_date, is_active, usage_limit, usage_count, is_combinable, priority, created_at, branches, applies_to_web, payment_method_codes, applicable_days, start_time, end_time, schedule_windows, customer_segment_id, usage_limit_per_customer, promotion_rules(rule_type, product_id, category_id, brand, tier_group, quantity)'
 
 async function leerPromosEtiquetaUncached(organizationId: number): Promise<PromotionRow[]> {
-  const supabase = createAdminClient() || createPublicClient()
+  const supabase = createLecturaClient() || createPublicClient()
   const { data, error } = await (supabase as any)
     .from('promotions')
     .select(SELECT_PROMOS_ETIQUETA)
@@ -105,7 +105,7 @@ export async function getEtiquetasPromoCliente(
 ): Promise<PromoEtiquetaTienda[]> {
   const filas = (await leerPromosEtiqueta(organizationId)).filter((p) => promocionRequiereCliente(p))
   if (filas.length === 0) return []
-  const supabase = createAdminClient() || createPublicClient()
+  const supabase = createLecturaClient() || createPublicClient()
   const [sede, cliente] = await Promise.all([
     sedeDe(organizationId, filas, outletBranchId),
     cargarClienteSesion(supabase, organizationId, customerId, filas),

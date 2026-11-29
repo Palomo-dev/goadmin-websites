@@ -13,7 +13,7 @@ import {
   getWebsiteMenusByLocation
 } from '@/lib/supabase/queries'
 import { getTemplate, getTemplateByBusinessType } from '@/lib/templates'
-import { createAdminClient, createPublicClient } from '@/lib/supabase/server'
+import { createLecturaClient, createPublicClient } from '@/lib/supabase/server'
 import { resolveOutletBySubSubdomain, resolveOutletByCustomDomain, resolveOutletFromPath, type ResolvedOutlet } from '@/lib/outlet/resolver'
 import { getEffectiveSettings, getOrgSettings } from '@/lib/outlet/theme-merge'
 import { getSitioPublicoV2, getCategoriasMenuV2 } from '@/lib/website/v2/lectorPublico'
@@ -365,7 +365,7 @@ type SubscriptionRow = { status: string; trial_end: string | null; current_perio
 const getLatestSubscription = cacheStructural(
   'getLatestSubscription',
   async (orgId: number): Promise<SubscriptionRow | null> => {
-    const supabase = createAdminClient() || createPublicClient()
+    const supabase = createLecturaClient() || createPublicClient()
     const { data } = await supabase
       .from('subscriptions')
       .select('status, trial_end, current_period_end')

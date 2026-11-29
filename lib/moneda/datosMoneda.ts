@@ -1,4 +1,4 @@
-import { createAdminClient, createPublicClient } from '@/lib/supabase/server'
+import { createLecturaClient, createPublicClient } from '@/lib/supabase/server'
 import { cacheStructural, SETTINGS_TTL } from '@/lib/supabase/cache'
 
 /**
@@ -25,7 +25,7 @@ const TASAS_TTL = 600
 class ErrorConsultaMoneda extends Error {}
 
 function cliente(): any {
-  return createAdminClient() || createPublicClient()
+  return createLecturaClient() || createPublicClient()
 }
 
 async function sinFallo<T>(nombre: string, consulta: () => Promise<T>, vacio: T): Promise<T> {

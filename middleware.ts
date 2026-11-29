@@ -6,13 +6,16 @@ import { esSlugReservado } from '@/lib/outlet/rutaSitio'
 import {
   CABECERA_SONDA,
   CODIGO_REDIRECCION,
-  formaDelPrincipal,
+  sondearPrincipal,
   hostDestinoRedireccion,
   principalPropio,
   rutaSinRedireccion,
   type DominioDeOrg,
   type FormaPrincipal,
 } from '@/lib/site/redireccionPrincipal'
+import { CacheResistente, FALLO } from '@/lib/middleware/cacheResistente'
+import { conTope, crearFetchConTiempo, crearPresupuesto, restante, type PresupuestoBase } from '@/lib/supabase/fetchConTiempo'
+import { MW_CONSULTA_MS, MW_GET_USER_MS, MW_PRESUPUESTO_BD_MS, MW_SONDA_MS, traeCookieSesion } from '@/lib/middleware/tiempos'
 
 // Dominios del sistema donde se sirven los sitios de organizaciones.
 // Se comparan contra el host completo (no por número de etiquetas) para
@@ -40,68 +43,39 @@ function matchSystemDomain(hostname: string): string | null {
 // Tamaño máximo para evitar memory leaks en instancias long-lived.
 const BRANCH_DOMAIN_CACHE_TTL_MS = Number(process.env.BRANCH_DOMAIN_CACHE_TTL_MS) || 5 * 60 * 1000
 const BRANCH_DOMAIN_CACHE_MAX = 500
-const branchDomainCache = new Map<string, { orgIdentifier: string; expiresAt: number } | null>()
+// Valor: { orgIdentifier } o null (el host no es dominio de sede, también se guarda el TTL completo).
+const branchDomainCache = new CacheResistente<{ orgIdentifier: string } | null>({
+  nombre: 'branchDomainCache', ttlMs: BRANCH_DOMAIN_CACHE_TTL_MS, max: BRANCH_DOMAIN_CACHE_MAX,
+})
 
 /**
  * Lookup de org desde un dominio custom de branch.
  * Flujo: branches.custom_domain = host → organization_id → organizations.subdomain.
- * Devuelve { orgIdentifier } o null si no hay match.
- * Cacha resultados por BRANCH_DOMAIN_CACHE_TTL_MS para evitar 2 queries por request.
+ * Devuelve { orgIdentifier } o null si no hay match (o si la base falla y no hay valor anterior).
  */
 async function resolveBranchOrgByCustomDomain(
   supabase: ReturnType<typeof createServerClient>,
   host: string,
 ): Promise<{ orgIdentifier: string } | null> {
-  // 1. Revisar caché
-  const cached = branchDomainCache.get(host)
-  if (cached !== undefined) {
-    if (cached === null) return null // negative cache (host no es branch)
-    if (Date.now() < cached.expiresAt) return { orgIdentifier: cached.orgIdentifier }
-  }
+  return branchDomainCache.obtener(host, async () => {
+    const { data: branch, error } = await supabase
+      .from('branches')
+      .select('organization_id')
+      .eq('custom_domain', host)
+      .eq('is_web_published', true)
+      .maybeSingle()
+    if (error) return FALLO
+    if (!branch?.organization_id) return null
 
-  // 2. Miss → consultar BD
-  const { data: branch } = await supabase
-    .from('branches')
-    .select('organization_id')
-    .eq('custom_domain', host)
-    .eq('is_web_published', true)
-    .maybeSingle()
-
-  if (!branch?.organization_id) {
-    setBranchDomainCacheEntry(host, null)
-    return null
-  }
-
-  const { data: org } = await supabase
-    .from('organizations')
-    .select('subdomain')
-    .eq('id', branch.organization_id)
-    .maybeSingle()
-
-  if (!org?.subdomain) {
-    setBranchDomainCacheEntry(host, null)
-    return null
-  }
-
-  const result = { orgIdentifier: org.subdomain }
-  setBranchDomainCacheEntry(host, { ...result, expiresAt: Date.now() + BRANCH_DOMAIN_CACHE_TTL_MS })
-  return result
-}
-
-function setBranchDomainCacheEntry(
-  host: string,
-  entry: { orgIdentifier: string; expiresAt: number } | null,
-) {
-  // Evitar memory leaks: si el caché crece demasiado, limpiar entradas expiradas
-  if (branchDomainCache.size >= BRANCH_DOMAIN_CACHE_MAX) {
-    const now = Date.now()
-    for (const [k, v] of branchDomainCache) {
-      if (v === null || v.expiresAt < now) branchDomainCache.delete(k)
-    }
-    // Si sigue lleno después de limpiar expirados, no agregar más
-    if (branchDomainCache.size >= BRANCH_DOMAIN_CACHE_MAX) return
-  }
-  branchDomainCache.set(host, entry)
+    const { data: org, error: errorOrg } = await supabase
+      .from('organizations')
+      .select('subdomain')
+      .eq('id', branch.organization_id)
+      .maybeSingle()
+    if (errorOrg) return FALLO
+    if (!org?.subdomain) return null
+    return { orgIdentifier: org.subdomain as string }
+  })
 }
 
 // --- Sede por prefijo de ruta (/sede-norte/checkout → /checkout + x-outlet-path) ---
@@ -115,131 +89,143 @@ function setBranchDomainCacheEntry(
 // host es un dominio propio se consulta además organization_domains (cacheado igual).
 const SEDES_RUTA_TTL_MS = Number(process.env.SEDES_RUTA_CACHE_TTL_MS) || 60 * 1000
 type SedeRuta = { organizationId: number; subdomain: string | null }
-let sedesRutaCache: { expira: number; porSlug: Map<string, SedeRuta[]> } | null = null
-const orgPorDominioCache = new Map<string, { organizationId: number | null; expira: number }>()
+const sedesRutaCache = new CacheResistente<Map<string, SedeRuta[]>>({ nombre: 'sedesRutaCache', ttlMs: SEDES_RUTA_TTL_MS })
+const orgPorDominioCache = new CacheResistente<number | null>({
+  nombre: 'orgPorDominioCache', ttlMs: SEDES_RUTA_TTL_MS, max: BRANCH_DOMAIN_CACHE_MAX,
+})
 
 async function sedesPublicadasPorSlug(
   supabase: ReturnType<typeof createServerClient>,
 ): Promise<Map<string, SedeRuta[]>> {
-  if (sedesRutaCache && Date.now() < sedesRutaCache.expira) return sedesRutaCache.porSlug
-  const { data, error } = await supabase
-    .from('branches')
-    .select('slug, organization_id, organizations!branches_organization_id_fkey(subdomain)')
-    .eq('is_web_published', true)
-    .not('slug', 'is', null)
-  if (error) {
-    // Fallo de BD: no se reescribe (comportamiento anterior) y se reintenta en la próxima petición.
-    console.error('[middleware] No se pudieron leer las sedes publicadas', error.message)
-    return sedesRutaCache?.porSlug ?? new Map()
-  }
-  const porSlug = new Map<string, SedeRuta[]>()
-  for (const fila of (data ?? []) as { slug: string | null; organization_id: number; organizations: { subdomain: string | null } | { subdomain: string | null }[] | null }[]) {
-    if (!fila.slug) continue
-    const org = Array.isArray(fila.organizations) ? fila.organizations[0] : fila.organizations
-    const clave = fila.slug.toLowerCase()
-    porSlug.set(clave, [...(porSlug.get(clave) ?? []), {
-      organizationId: fila.organization_id,
-      subdomain: org?.subdomain?.toLowerCase() ?? null,
-    }])
-  }
-  sedesRutaCache = { expira: Date.now() + SEDES_RUTA_TTL_MS, porSlug }
-  return porSlug
+  const porSlug = await sedesRutaCache.obtener('todas', async () => {
+    const { data, error } = await supabase
+      .from('branches')
+      .select('slug, organization_id, organizations!branches_organization_id_fkey(subdomain)')
+      .eq('is_web_published', true)
+      .not('slug', 'is', null)
+    if (error) {
+      // Fallo de BD: no se reescribe (comportamiento anterior); la caché sirve el último valor bueno.
+      console.error('[middleware] No se pudieron leer las sedes publicadas', error.message)
+      return FALLO
+    }
+    const mapa = new Map<string, SedeRuta[]>()
+    for (const fila of (data ?? []) as { slug: string | null; organization_id: number; organizations: { subdomain: string | null } | { subdomain: string | null }[] | null }[]) {
+      if (!fila.slug) continue
+      const org = Array.isArray(fila.organizations) ? fila.organizations[0] : fila.organizations
+      const clave = fila.slug.toLowerCase()
+      mapa.set(clave, [...(mapa.get(clave) ?? []), {
+        organizationId: fila.organization_id,
+        subdomain: org?.subdomain?.toLowerCase() ?? null,
+      }])
+    }
+    return mapa
+  })
+  return porSlug ?? new Map()
 }
 
 async function orgDeDominio(
   supabase: ReturnType<typeof createServerClient>,
   host: string,
 ): Promise<number | null> {
-  const cacheado = orgPorDominioCache.get(host)
-  if (cacheado && Date.now() < cacheado.expira) return cacheado.organizationId
-  const { data, error } = await supabase
-    .from('organization_domains')
-    .select('organization_id')
-    .eq('host', host)
-    .eq('is_active', true)
-    .eq('status', 'verified')
-    .maybeSingle()
-  if (error) return null
-  const organizationId = (data as { organization_id: number } | null)?.organization_id ?? null
-  if (orgPorDominioCache.size >= BRANCH_DOMAIN_CACHE_MAX) orgPorDominioCache.clear()
-  orgPorDominioCache.set(host, { organizationId, expira: Date.now() + SEDES_RUTA_TTL_MS })
-  return organizationId
+  return orgPorDominioCache.obtener(host, async () => {
+    const { data, error } = await supabase
+      .from('organization_domains')
+      .select('organization_id')
+      .eq('host', host)
+      .eq('is_active', true)
+      .eq('status', 'verified')
+      .maybeSingle()
+    if (error) return FALLO
+    return (data as { organization_id: number } | null)?.organization_id ?? null
+  })
 }
 
 // --- Redirección al dominio principal propio (lib/site/redireccionPrincipal.ts) ---
 // Dominios de la organización por host y forma del principal (sonda), en memoria por instancia:
 // como mucho 2 consultas por host y una sonda por principal cada REDIRECCION_TTL_MS.
 const REDIRECCION_TTL_MS = Number(process.env.REDIRECCION_PRINCIPAL_TTL_MS) || 5 * 60 * 1000
-const dominiosPorHostCache = new Map<string, { dominios: DominioDeOrg[]; esSede: boolean; expira: number }>()
-const formaPrincipalCache = new Map<string, { forma: FormaPrincipal | null; expira: number }>()
-
-function guardarEnCache<T>(mapa: Map<string, T>, clave: string, valor: T) {
-  if (mapa.size >= BRANCH_DOMAIN_CACHE_MAX) mapa.clear()
-  mapa.set(clave, valor)
-}
+type DominiosDelHost = { dominios: DominioDeOrg[]; esSede: boolean }
+const dominiosPorHostCache = new CacheResistente<DominiosDelHost>({
+  nombre: 'dominiosPorHostCache', ttlMs: REDIRECCION_TTL_MS, max: BRANCH_DOMAIN_CACHE_MAX,
+})
+// Valor: la forma, o null = «el principal no sirve la tienda» (respuesta real de la sonda).
+const formaPrincipalCache = new CacheResistente<FormaPrincipal | null>({
+  nombre: 'formaPrincipalCache', ttlMs: REDIRECCION_TTL_MS, max: BRANCH_DOMAIN_CACHE_MAX,
+})
 
 /** Dominios activos de la organización del host. null = fallo de la base (no se redirige). */
 async function dominiosDelHost(
   supabase: ReturnType<typeof createServerClient>,
   tenant: { subdomain: string | null; customDomainHost: string | null },
-): Promise<{ dominios: DominioDeOrg[]; esSede: boolean } | null> {
+): Promise<DominiosDelHost | null> {
   const clave = tenant.customDomainHost ? `d:${tenant.customDomainHost}` : `s:${(tenant.subdomain || '').toLowerCase()}`
-  const cacheado = dominiosPorHostCache.get(clave)
-  if (cacheado && Date.now() < cacheado.expira) return cacheado
-  let organizationId: number | null = null
-  let esSede = false
-  if (tenant.customDomainHost) {
-    const { data, error } = await supabase
-      .from('organization_domains')
-      .select('organization_id, branch_id')
-      .eq('host', tenant.customDomainHost)
-      .eq('is_active', true)
-      .eq('status', 'verified')
-      .maybeSingle()
-    if (error) return null
-    const fila = data as { organization_id: number; branch_id: number | null } | null
-    organizationId = fila?.organization_id ?? null
-    esSede = fila?.branch_id !== null && fila?.branch_id !== undefined
-  } else if (tenant.subdomain) {
-    const { data, error } = await supabase
-      .from('organizations')
-      .select('id')
-      .eq('subdomain', tenant.subdomain.toLowerCase())
-      .maybeSingle()
-    if (error) return null
-    organizationId = (data as { id: number } | null)?.id ?? null
-  }
-  let dominios: DominioDeOrg[] = []
-  if (organizationId !== null && !esSede) {
-    const { data, error } = await supabase
-      .from('organization_domains')
-      .select('host, domain_type, status, is_primary, is_active, updated_at, misconfigured, branch_id')
-      .eq('organization_id', organizationId)
-      .eq('is_active', true)
-    if (error) return null
-    dominios = ((data ?? []) as Array<Record<string, unknown>>).map((d) => ({
-      host: String(d.host ?? ''),
-      domainType: String(d.domain_type ?? ''),
-      status: String(d.status ?? ''),
-      isPrimary: d.is_primary === true,
-      isActive: d.is_active === true,
-      updatedAt: (d.updated_at as string | null) ?? null,
-      misconfigured: d.misconfigured === true,
-      branchId: (d.branch_id as number | null) ?? null,
-    }))
-  }
-  const valor = { dominios, esSede, expira: Date.now() + REDIRECCION_TTL_MS }
-  guardarEnCache(dominiosPorHostCache, clave, valor)
-  return valor
+  return dominiosPorHostCache.obtener(clave, async () => {
+    let organizationId: number | null = null
+    let esSede = false
+    if (tenant.customDomainHost) {
+      const { data, error } = await supabase
+        .from('organization_domains')
+        .select('organization_id, branch_id')
+        .eq('host', tenant.customDomainHost)
+        .eq('is_active', true)
+        .eq('status', 'verified')
+        .maybeSingle()
+      if (error) return FALLO
+      const fila = data as { organization_id: number; branch_id: number | null } | null
+      organizationId = fila?.organization_id ?? null
+      esSede = fila?.branch_id !== null && fila?.branch_id !== undefined
+    } else if (tenant.subdomain) {
+      const { data, error } = await supabase
+        .from('organizations')
+        .select('id')
+        .eq('subdomain', tenant.subdomain.toLowerCase())
+        .maybeSingle()
+      if (error) return FALLO
+      organizationId = (data as { id: number } | null)?.id ?? null
+    }
+    let dominios: DominioDeOrg[] = []
+    if (organizationId !== null && !esSede) {
+      const { data, error } = await supabase
+        .from('organization_domains')
+        .select('host, domain_type, status, is_primary, is_active, updated_at, misconfigured, branch_id')
+        .eq('organization_id', organizationId)
+        .eq('is_active', true)
+      if (error) return FALLO
+      dominios = ((data ?? []) as Array<Record<string, unknown>>).map((d) => ({
+        host: String(d.host ?? ''),
+        domainType: String(d.domain_type ?? ''),
+        status: String(d.status ?? ''),
+        isPrimary: d.is_primary === true,
+        isActive: d.is_active === true,
+        updatedAt: (d.updated_at as string | null) ?? null,
+        misconfigured: d.misconfigured === true,
+        branchId: (d.branch_id as number | null) ?? null,
+      }))
+    }
+    return { dominios, esSede }
+  })
 }
 
-async function formaCacheada(principal: string): Promise<FormaPrincipal | null> {
-  const cacheado = formaPrincipalCache.get(principal)
-  if (cacheado && Date.now() < cacheado.expira) return cacheado.forma
-  const forma = await formaDelPrincipal(principal)
-  if (forma === null) console.warn(`[middleware] El dominio principal ${principal} no sirve la tienda: no se redirige hacia él`)
-  guardarEnCache(formaPrincipalCache, principal, { forma, expira: Date.now() + REDIRECCION_TTL_MS })
-  return forma
+/**
+ * Forma del principal (sonda), cacheada. Como mucho UNA sonda de MW_SONDA_MS por petición y
+ * dentro del presupuesto de la petición. Si la sonda no alcanza a responder (tiempo agotado,
+ * presupuesto, red), se sirve la forma anterior o, sin ella, no se redirige durante unos segundos.
+ */
+async function formaCacheada(principal: string, presupuesto: PresupuestoBase): Promise<FormaPrincipal | null> {
+  return formaPrincipalCache.obtener(principal, async () => {
+    const tiempo = Math.min(MW_SONDA_MS, restante(presupuesto))
+    if (tiempo <= 0) {
+      console.warn('[middleware] timeout sonda principal 0 (presupuesto agotado)')
+      return FALLO
+    }
+    const r = await sondearPrincipal(principal, fetch, tiempo)
+    if (r.estado === 'sin-respuesta') {
+      console.warn(`[middleware] timeout sonda principal ${tiempo}`)
+      return FALLO
+    }
+    if (r.forma === null) console.warn('[middleware] El dominio principal no sirve la tienda: no se redirige hacia él')
+    return r.forma
+  })
 }
 
 /** Host del principal al que redirigir esta petición, o null (se atiende aquí, como antes). */
@@ -247,6 +233,7 @@ async function destinoAlPrincipal(
   supabase: ReturnType<typeof createServerClient>,
   request: NextRequest,
   tenant: { subdomain: string | null; customDomainHost: string | null },
+  presupuesto: PresupuestoBase,
 ): Promise<string | null> {
   try {
     const datos = await dominiosDelHost(supabase, tenant)
@@ -262,7 +249,7 @@ async function destinoAlPrincipal(
       pathname: request.nextUrl.pathname,
       dominios: datos.dominios,
       esSede: false,
-      forma: await formaCacheada(principal),
+      forma: await formaCacheada(principal, presupuesto),
     })
   } catch (err) {
     console.error('[middleware] Redirección al principal omitida:', err instanceof Error ? err.message : String(err))
@@ -355,10 +342,13 @@ export async function middleware(request: NextRequest) {
   // «Recordarme» sin marcar: el refresco del token no vuelve a poner 400 días (lib/auth/sesionCorta.ts).
   const sesionCorta = request.cookies.get(MARCA_SESION_CORTA)?.value === '1'
 
+  // Presupuesto de base de datos de ESTA petición (consultas + sonda) y fetch con tiempo límite.
+  const presupuesto = crearPresupuesto(MW_PRESUPUESTO_BD_MS)
   const supabase = createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     supabaseKey,
     {
+      global: { fetch: crearFetchConTiempo({ ms: MW_CONSULTA_MS, origen: 'middleware', presupuesto }) },
       cookies: {
         getAll() {
           return request.cookies.getAll()
@@ -376,8 +366,18 @@ export async function middleware(request: NextRequest) {
     }
   )
 
-  // IMPORTANTE: No usar getSession() aquí, getUser() valida contra el servidor
-  await supabase.auth.getUser()
+  // IMPORTANTE: No usar getSession() aquí, getUser() valida contra el servidor (y refresca las
+  // cookies). Solo si la petición trae la cookie de sesión de Supabase: sin ella no hay nada que
+  // validar ni refrescar. Con tope de MW_GET_USER_MS: si Auth no responde, la petición sigue
+  // (fail open, como el middleware del ERP); las páginas validan la sesión por su cuenta.
+  if (traeCookieSesion(request.cookies.getAll().map((c) => c.name))) {
+    const resultado = await conTope(
+      supabase.auth.getUser().then(() => 'ok' as const, () => 'error' as const),
+      MW_GET_USER_MS,
+      'tiempo' as const,
+    )
+    if (resultado === 'tiempo') console.warn(`[middleware] timeout supabase auth/user ${MW_GET_USER_MS}`)
+  }
 
   // --- Lógica de subdominios / dominios personalizados / outlets ---
   // Detectar si es un subdominio del sistema
@@ -462,7 +462,7 @@ export async function middleware(request: NextRequest) {
     const destino = await destinoAlPrincipal(supabase, request, {
       subdomain: isCustomDomain ? null : subdomain,
       customDomainHost: isCustomDomain ? effectiveHost : null,
-    })
+    }, presupuesto)
     if (destino) {
       const redireccion = NextResponse.redirect(new URL(`${url.pathname}${url.search}`, `https://${destino}`), CODIGO_REDIRECCION)
       // El navegador la recuerda una hora, no para siempre: si el principal cambia o se quita,

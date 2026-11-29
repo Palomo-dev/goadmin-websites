@@ -17,7 +17,7 @@
  */
 import { cache } from 'react'
 import type { OrganizationWithDetails, WebsiteSettings } from '@/types/database'
-import { createAdminClient } from '@/lib/supabase/server'
+import { createLecturaClient } from '@/lib/supabase/server'
 import { cacheStructural, CONTENT_TTL } from '@/lib/supabase/cache'
 import { getBranchesByOrg, getOrganizationCategories } from '@/lib/supabase/queries'
 import { getSedesWeb } from '@/lib/restaurant/sedes'
@@ -74,7 +74,7 @@ const TIPO_PARQUEADERO = 7
 
 /** Nombres de los medios de pago visibles en la web, en el orden del ERP. Columnas verificadas por MCP el 2026-10-06. */
 async function getMediosPagoUncached(organizationId: number): Promise<string[]> {
-  const supabase = createAdminClient()
+  const supabase = createLecturaClient()
   if (!supabase) return []
   const { data, error } = await (supabase as any)
     .from('organization_payment_methods')
@@ -96,7 +96,7 @@ const getMediosPago = cacheStructural('getMediosPagoPie', getMediosPagoUncached,
 
 /** Espacios `free` de las sedes activas del parqueadero (parking_spaces no lleva organization_id). */
 async function getCuposLibresUncached(organizationId: number): Promise<number | null> {
-  const supabase = createAdminClient()
+  const supabase = createLecturaClient()
   if (!supabase) return null
   const sedes = (await getBranchesByOrg(organizationId)) as { id: number }[]
   if (sedes.length === 0) return null

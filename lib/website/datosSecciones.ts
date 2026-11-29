@@ -25,13 +25,13 @@
  */
 
 import { cache } from 'react'
-import { createAdminClient, createPublicClient } from '@/lib/supabase/server'
+import { createLecturaClient, createPublicClient } from '@/lib/supabase/server'
 import { cacheCatalog, cacheStructural, CONTENT_TTL } from '@/lib/supabase/cache'
 import { getMembershipPlans, getOrganizationServices, getTransportRoutes, type MembershipPlanPublic } from '@/lib/supabase/queries'
 import { MAX_SERVICIOS, servicioDesdeCatalogo, servicioDesdeProducto, type ServicioSeccion } from '@/lib/website/serviciosSeccion'
 
 function cliente() {
-  return createAdminClient() || createPublicClient()
+  return createLecturaClient() || createPublicClient()
 }
 
 // ---------------------------------------------------------------------------

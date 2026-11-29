@@ -9,12 +9,12 @@
 
 import { cache } from 'react'
 import { cacheStructural, SETTINGS_TTL } from '@/lib/supabase/cache'
-import { createAdminClient } from '@/lib/supabase/server'
+import { createLecturaClient } from '@/lib/supabase/server'
 import type { DominioPublico } from '@/lib/site/urlPublicaOrg'
 
 async function dominiosPublicosSinCache(organizationId: number): Promise<DominioPublico[]> {
   if (!Number.isInteger(organizationId) || organizationId <= 0) return []
-  const sb = createAdminClient()
+  const sb = createLecturaClient()
   if (!sb) return []
   // El tipo a mano de esta tabla no trae Insert/Update, y el cliente la infiere
   // como never. La fila se declara aquí, con las columnas que de verdad se leen.

@@ -12,7 +12,7 @@
  */
 
 import { cache } from 'react'
-import { createAdminClient } from '@/lib/supabase/server'
+import { createLecturaClient } from '@/lib/supabase/server'
 import { cacheStructural, CONTENT_TTL } from '@/lib/supabase/cache'
 import { getSitioPublicoV2 } from '@/lib/website/v2/lectorPublico'
 
@@ -29,7 +29,7 @@ type FilaPagina = {
 }
 
 async function getPaginasLegacyUncached(organizationId: number, branchId: number | null): Promise<PaginaPublica[]> {
-  const supabase = createAdminClient()
+  const supabase = createLecturaClient()
   if (!supabase) return []
   let consulta = (supabase as any)
     .from('website_pages')

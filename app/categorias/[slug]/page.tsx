@@ -16,6 +16,9 @@ import { BarraVolverMovil } from '@/components/site/volver/BarraVolverMovil'
 import { ORDENES_CATEGORIA, normalizarOrdenFiltrosCategoria, normalizarProductosCategoria, type OrdenCategoria } from '@/lib/website/v2/contrato/seccionesTienda'
 
 export const dynamic = 'force-dynamic'
+// Tope de la función (incidente 2026-11-28): con la base lenta las lecturas se cortan a los 10 s
+// (createLecturaClient) y la página responde con caché o respaldo; nunca colgada minutos.
+export const maxDuration = 30
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const ctx = await getOrgContext()

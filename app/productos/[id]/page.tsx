@@ -53,6 +53,9 @@ import { EncabezadoPagina } from '@/components/site/volver/EncabezadoPagina'
 import { ProveedorFichaVolumen } from '@/components/site/volumen/EscalonesTiendaContext'
 
 export const dynamic = 'force-dynamic'
+// Tope de la función (incidente 2026-11-28): con la base lenta las lecturas se cortan a los 10 s
+// (createLecturaClient) y la página responde con caché o respaldo; nunca colgada minutos.
+export const maxDuration = 30
 
 // cache() deduplica la llamada a getProduct dentro del mismo request
 // (generateMetadata + page la llaman con los mismos argumentos)

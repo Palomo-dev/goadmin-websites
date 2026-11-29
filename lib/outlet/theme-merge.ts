@@ -1,5 +1,5 @@
 import { cache } from 'react'
-import { createAdminClient, createPublicClient } from '@/lib/supabase/server'
+import { createLecturaClient, createPublicClient } from '@/lib/supabase/server'
 import { cacheStructural, CONTENT_TTL } from '@/lib/supabase/cache'
 import type { WebsiteSettings } from '@/types/database'
 
@@ -53,7 +53,7 @@ export function mergeSettings(
 // 2026-09-14 fueron 1.083 consultas en un minuto, y contribuyó al OOM que
 // tumbó Postgres. cacheStructural la comparte entre peticiones (60 s).
 const getOrgSettingsUncached = async (organizationId: number): Promise<WebsiteSettings | null> => {
-  const supabase = createAdminClient() || createPublicClient()
+  const supabase = createLecturaClient() || createPublicClient()
   const { data } = await supabase
     .from('website_settings')
     .select('*')
@@ -74,7 +74,7 @@ const getOutletSettingsUncached = async (
   organizationId: number,
   branchId: number,
 ): Promise<WebsiteSettings | null> => {
-  const supabase = createAdminClient() || createPublicClient()
+  const supabase = createLecturaClient() || createPublicClient()
   const { data } = await supabase
     .from('website_settings')
     .select('*')

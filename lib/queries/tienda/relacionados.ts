@@ -22,7 +22,7 @@
  */
 
 import { cache } from 'react'
-import { createAdminClient, createPublicClient } from '@/lib/supabase/server'
+import { createLecturaClient, createPublicClient } from '@/lib/supabase/server'
 import { cacheCatalog } from '@/lib/supabase/cache'
 import { countVariantsByParent, getCartaSedeParaListado, getWebStockBranchIds, normalizeProductPrices } from '@/lib/supabase/queries'
 import { getAllowedCategoryIds } from '@/lib/outlet/catalog-helpers'
@@ -49,7 +49,7 @@ async function getRelacionadosFichaUncached(
   conJuntos: boolean,
   branchId: number | null | undefined,
 ): Promise<RelacionadosFicha> {
-  const supabase = createAdminClient() || createPublicClient()
+  const supabase = createLecturaClient() || createPublicClient()
 
   const [{ data: relaciones, error: errorRel }, calculo] = await Promise.all([
     (supabase as any)

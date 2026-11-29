@@ -143,7 +143,7 @@ const fetchFalso = (mapa) => {
   check(/NextResponse\.redirect\(new URL\(`\$\{url\.pathname\}\$\{url\.search\}`, `https:\/\/\$\{destino\}`\), CODIGO_REDIRECCION\)/.test(mw), '5b: no conserva ruta y query o no usa 308')
   check(/!request\.headers\.has\(CABECERA_SONDA\)/.test(mw), '5c: la sonda se redirige (sondas en cadena)')
   check(/!outletSubdomain &&\s*!isCustomOutletDomain &&/.test(mw), '5d: las sedes se redirigen')
-  check(/if \(error\) return null/.test(mw) && /catch \(err\) \{\s*console\.error\('\[middleware\] Redirección al principal omitida/.test(mw), '5e: un fallo de la base redirige o rompe')
+  check(/if \(error\) return (null|FALLO)/.test(mw) && /catch \(err\) \{\s*console\.error\('\[middleware\] Redirección al principal omitida/.test(mw), '5e: un fallo de la base redirige o rompe')
   check(/'Cache-Control', 'private, max-age=3600'/.test(mw), '5f: la redirección queda guardada para siempre o en la CDN')
 }
 

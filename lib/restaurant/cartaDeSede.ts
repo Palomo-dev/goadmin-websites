@@ -6,7 +6,7 @@
  * principal (`cartaDeLaSedeDeLaMesa`), que así ya no depende de que el navegador cargue la carta
  * del principal para luego saltar.
  */
-import { createAdminClient } from '@/lib/supabase/server'
+import { createLecturaClient } from '@/lib/supabase/server'
 import { resolverSedeCarta } from '@/lib/products/carta-sede'
 import { buscarMesaDeOrganizacion } from '@/lib/orders/mesaPedido'
 import { getSedesWeb } from '@/lib/restaurant/sedes'
@@ -47,7 +47,7 @@ export async function cartaDeLaSedeDeLaMesa(organizationId: number, ref: string)
     // Ninguna sede con sitio aparte: el QR se queda en el principal, como siempre.
     return null
   }
-  const supabase = createAdminClient()
+  const supabase = createLecturaClient()
   if (!supabase) {
     console.error('[Mesa QR] Falta SUPABASE_SERVICE_ROLE_KEY: el QR sigue en el sitio principal')
     return null

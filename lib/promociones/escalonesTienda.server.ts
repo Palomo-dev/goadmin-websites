@@ -24,7 +24,7 @@
  * Service role (sin RLS): `organizationId` sale del contexto del host, nunca del cliente.
  */
 import { cache } from 'react'
-import { createAdminClient, createPublicClient } from '@/lib/supabase/server'
+import { createLecturaClient, createPublicClient } from '@/lib/supabase/server'
 import { cacheCatalog } from '@/lib/supabase/cache'
 import { getOrganizationBranches } from '@/lib/supabase/queries'
 import { sedeDePedidoWeb } from '@/lib/orders/pedidoWeb'
@@ -35,7 +35,7 @@ export const SELECT_PROMOS_VOLUMEN =
   'id, name, description, promotion_type, discount_value, buy_quantity, get_quantity, min_purchase_amount, max_discount_amount, applies_to, start_date, end_date, is_active, usage_limit, usage_count, is_combinable, priority, created_at, branches, applies_to_web, payment_method_codes, applicable_days, start_time, end_time, schedule_windows, tiers_count_mode, customer_segment_id, usage_limit_per_customer, promotion_rules(rule_type, product_id, category_id, brand, tier_group), promotion_tiers(min_quantity, unit_price, discount_percent, sort_order)'
 
 async function leerPromosVolumenUncached(organizationId: number): Promise<PromotionRow[]> {
-  const supabase = createAdminClient() || createPublicClient()
+  const supabase = createLecturaClient() || createPublicClient()
   const { data, error } = await (supabase as any)
     .from('promotions')
     .select(SELECT_PROMOS_VOLUMEN)

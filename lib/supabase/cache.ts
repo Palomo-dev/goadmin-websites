@@ -1,4 +1,12 @@
 import { unstable_cache } from 'next/cache'
+import * as React from 'react'
+
+// React.cache existe en el React del servidor de Next; fuera de él (scripts de verificación con el
+// React de node_modules) se usa la función tal cual.
+const cachePorPeticion: <F extends (...args: any[]) => any>(f: F) => F =
+  typeof (React as { cache?: unknown }).cache === 'function'
+    ? ((React as unknown as { cache: <F>(f: F) => F }).cache)
+    : (f) => f
 
 /**
  * Caché de datos ESTRUCTURALES del sitio.
@@ -34,6 +42,74 @@ import { unstable_cache } from 'next/cache'
  */
 const UNDEFINED_SENTINEL = '__undefined__'
 
+// ---------------------------------------------------------------------------
+// Protección de la carga (incidente 2026-11-28: pool de PostgREST saturado).
+//
+// unstable_cache sirve el valor vencido y relanza la carga EN CADA petición mientras siga vencido,
+// y una carga que falla no se guarda. Con la base lenta eso multiplicaba las consultas justo cuando
+// menos aguantaba (org 358: ~10 consultas de catálogo por visita, 817 llamadas a la RPC de ventas
+// en 12 min aunque está cacheada 10 min). Aquí, por instancia y por clave (nombre + argumentos):
+//   - una sola carga a la vez: las peticiones concurrentes esperan la misma promesa;
+//   - tras un fallo, durante ESPERA_TRAS_FALLO_MS no se vuelve a consultar: se lanza enseguida,
+//     unstable_cache sigue sirviendo el valor viejo (si lo hay) y quien llama usa su respaldo de
+//     siempre (si no lo hay), igual que ante cualquier fallo de la base.
+// ---------------------------------------------------------------------------
+export const ESPERA_TRAS_FALLO_MS = 10_000
+const MAX_CLAVES_PROTEGIDAS = 500
+const cargasEnCurso = new Map<string, Promise<unknown>>()
+const ultimoFallo = new Map<string, number>()
+
+export class CargaEnEspera extends Error {
+  constructor(nombre: string) {
+    super(`[cache] ${nombre}: en espera tras un fallo reciente de la base`)
+    this.name = 'CargaEnEspera'
+  }
+}
+
+function claveProtegida(nombre: string, args: unknown[]): string {
+  try {
+    return `${nombre}:${JSON.stringify(args)}`
+  } catch {
+    return `${nombre}:${String(args.length)}`
+  }
+}
+
+/** Ejecuta `cargar` con una sola carga por clave a la vez y espera tras un fallo. */
+export function protegerCarga<R>(nombre: string, args: unknown[], cargar: () => Promise<R>, ahora: () => number = Date.now): Promise<R> {
+  const clave = claveProtegida(nombre, args)
+  const enCurso = cargasEnCurso.get(clave)
+  if (enCurso) return enCurso as Promise<R>
+  const fallo = ultimoFallo.get(clave)
+  if (fallo !== undefined && ahora() - fallo < ESPERA_TRAS_FALLO_MS) {
+    return Promise.reject(new CargaEnEspera(nombre))
+  }
+  const promesa = (async () => {
+    try {
+      const r = await cargar()
+      ultimoFallo.delete(clave)
+      return r
+    } catch (err) {
+      if (ultimoFallo.size >= MAX_CLAVES_PROTEGIDAS) {
+        const masVieja = ultimoFallo.keys().next().value
+        if (masVieja !== undefined) ultimoFallo.delete(masVieja)
+      }
+      ultimoFallo.set(clave, ahora())
+      console.warn(`[cache] fallo al cargar ${nombre}; ${ESPERA_TRAS_FALLO_MS / 1000} s sin reintentar en esta instancia`)
+      throw err
+    } finally {
+      cargasEnCurso.delete(clave)
+    }
+  })()
+  cargasEnCurso.set(clave, promesa)
+  return promesa
+}
+
+/** Solo pruebas. */
+export function _reiniciarProteccion() {
+  cargasEnCurso.clear()
+  ultimoFallo.clear()
+}
+
 /** Contenido que edita el comerciante: se quiere ver el cambio pronto. */
 export const CONTENT_TTL = 60
 
@@ -47,14 +123,15 @@ export function cacheStructural<A extends any[], R>(
 ): (...args: A) => Promise<R> {
   const cached = unstable_cache(
     async (...args: any[]) =>
-      fn(...(args.map((a) => (a === UNDEFINED_SENTINEL ? undefined : a)) as A)),
+      protegerCarga(name, args, () => fn(...(args.map((a) => (a === UNDEFINED_SENTINEL ? undefined : a)) as A))),
     // `name` desempata: la clave fija de Next es fn.toString() + keyParts, y dos
     // funciones con el mismo cuerpo colisionarían sin esto.
     [name],
     { revalidate, tags: [name] }
   )
 
-  return ((...args: A) =>
+  // React.cache: una misma petición (layout + page + generateMetadata) no repite la lectura.
+  return cachePorPeticion((...args: A) =>
     cached(...args.map((a) => (a === undefined ? UNDEFINED_SENTINEL : a)))) as (
     ...args: A
   ) => Promise<R>
@@ -107,7 +184,7 @@ export function cacheCatalog<A extends any[], R>(
     // de caché sigue siendo [name] + args, así que no hay duplicados.
     const cached = unstable_cache(
       async (...inner: any[]) =>
-        fn(...(inner.map((a) => (a === UNDEFINED_SENTINEL ? undefined : a)) as A)),
+        protegerCarga(name, inner, () => fn(...(inner.map((a) => (a === UNDEFINED_SENTINEL ? undefined : a)) as A))),
       [name],
       { revalidate: CATALOG_TTL, tags: [name, CATALOG_TAG_ALL, catalogTag(orgId)] }
     )

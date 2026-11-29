@@ -14,7 +14,7 @@
  */
 
 import { cache } from 'react'
-import { createAdminClient, createPublicClient } from '@/lib/supabase/server'
+import { createLecturaClient, createPublicClient } from '@/lib/supabase/server'
 import { cacheCatalog } from '@/lib/supabase/cache'
 import { getOrdenListadoCategoria } from '@/lib/supabase/queries'
 import { vecinosEnOrden, type PaginadorFichaDatos, type VecinoFicha } from '@/components/sections/product-detail/fichaTienda'
@@ -32,7 +32,7 @@ async function getPaginadorFichaUncached(
   const buscados = [anteriorId, siguienteId].filter((id): id is number => id !== null)
   if (buscados.length === 0) return null
 
-  const supabase = createAdminClient() || createPublicClient()
+  const supabase = createLecturaClient() || createPublicClient()
   const { data, error } = await (supabase as any)
     .from('products')
     .select(SELECT_VECINOS_FICHA)

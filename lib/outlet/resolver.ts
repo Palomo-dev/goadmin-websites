@@ -1,4 +1,4 @@
-import { createAdminClient, createPublicClient } from '@/lib/supabase/server'
+import { createLecturaClient, createPublicClient } from '@/lib/supabase/server'
 import { esSlugReservado } from './rutaSitio'
 
 /**
@@ -50,7 +50,7 @@ export async function resolveOutletByPathPrefix(
   organizationId: number,
   prefix: string,
 ): Promise<ResolvedOutlet | null> {
-  const supabase = createAdminClient() || createPublicClient()
+  const supabase = createLecturaClient() || createPublicClient()
   const { data, error } = await (supabase as any)
     .from('branches')
     .select('id, slug, name, branch_type, custom_domain, is_web_published')
@@ -78,7 +78,7 @@ export async function resolveOutletByPathPrefix(
 export async function resolveOutletByCustomDomain(
   host: string,
 ): Promise<{ outlet: ResolvedOutlet; organizationId: number } | null> {
-  const supabase = createAdminClient() || createPublicClient()
+  const supabase = createLecturaClient() || createPublicClient()
   const { data, error } = await (supabase as any)
     .from('branches')
     .select('id, slug, name, branch_type, custom_domain, is_web_published, organization_id')

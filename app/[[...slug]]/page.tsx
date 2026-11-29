@@ -72,6 +72,9 @@ import { SLUG_PAGINA_MEMBRESIAS, seccionesMembresiasPorDefecto, tieneMembresias 
 import type { WebsitePageSection } from '@/types/database'
 
 export const dynamic = 'force-dynamic'
+// Tope de la función (incidente 2026-11-28): con la base lenta las lecturas se cortan a los 10 s
+// (createLecturaClient) y la página responde con caché o respaldo; nunca colgada minutos.
+export const maxDuration = 30
 export const revalidate = 60
 
 export async function generateMetadata({ params }: { params: Promise<{ slug?: string[] }> }): Promise<Metadata> {

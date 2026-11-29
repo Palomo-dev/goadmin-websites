@@ -128,49 +128,92 @@ export function hostDestinoRedireccion(e: EntradaRedireccion): string | null {
 /** Cabecera de la sonda: con ella el middleware no redirige (evita sondas en cadena). */
 export const CABECERA_SONDA = 'x-goadmin-sonda-principal'
 
+/** Tiempo máximo de cada sonda (incidente 2026-11-28: antes 2 s y hasta 2 sondas = 4 s). */
+export const SONDA_MS = 1000
+
+/** Resultado detallado de la sonda: `sin-respuesta` = tiempo agotado o red (no es una respuesta). */
+export interface ResultadoSonda {
+  forma: FormaPrincipal | null
+  estado: 'respondio' | 'sin-respuesta'
+}
+
 /**
- * ¿Cómo sirve hoy el principal? Pide `/robots.txt` (barato, pasa por el middleware) y mira que
- * responda ESTA aplicación para ESE dominio (`x-custom-domain`). Un salto de Vercel a www se
- * sigue a mano una vez. Cualquier otra cosa (404, sin DNS, otra app, tiempo agotado) → null.
+ * Sonda con UN solo tiempo límite total (`limiteTotalMs`) para todas sus peticiones: si el
+ * principal salta a www, la segunda petición usa lo que quede de ese mismo tiempo. Distingue
+ * «el principal respondió otra cosa» (forma null, se recuerda) de «no hubo respuesta a tiempo»
+ * (el middleware sirve la forma anterior y no recuerda el fallo más que unos segundos).
  */
-export async function formaDelPrincipal(
+export async function sondearPrincipal(
   principal: string,
   fetchImpl: typeof fetch = fetch,
-  tiempoLimiteMs = 2000
-): Promise<FormaPrincipal | null> {
+  limiteTotalMs = SONDA_MS
+): Promise<ResultadoSonda> {
+  const fin = Date.now() + Math.max(0, limiteTotalMs)
+  let sinRespuesta = false
   const pedir = async (host: string) => {
+    const tiempo = fin - Date.now()
+    if (tiempo <= 0) {
+      sinRespuesta = true
+      throw new Error('sonda sin tiempo')
+    }
     const controlador = new AbortController()
-    const limite = setTimeout(() => controlador.abort(), tiempoLimiteMs)
+    let limite: ReturnType<typeof setTimeout> | undefined
+    const corte = new Promise<never>((_, rechazar) => {
+      limite = setTimeout(() => {
+        sinRespuesta = true
+        controlador.abort()
+        rechazar(new Error('sonda agotada'))
+      }, tiempo)
+    })
     try {
-      return await fetchImpl(`https://${host}/robots.txt`, {
-        method: 'GET',
-        redirect: 'manual',
-        headers: { [CABECERA_SONDA]: '1' },
-        signal: controlador.signal,
-        cache: 'no-store',
-      })
+      return await Promise.race([
+        fetchImpl(`https://${host}/robots.txt`, {
+          method: 'GET',
+          redirect: 'manual',
+          headers: { [CABECERA_SONDA]: '1' },
+          signal: controlador.signal,
+          cache: 'no-store',
+        }),
+        corte,
+      ])
     } finally {
+      // Un fallo de red inmediato (sin DNS, conexión rechazada) cuenta como respuesta: el principal
+      // no sirve la tienda y se recuerda como antes. Solo el tiempo agotado es «sin respuesta».
       clearTimeout(limite)
     }
   }
   const esEstaTienda = (r: Response) => r.status === 200 && (r.headers.get('x-custom-domain') || '').toLowerCase() === principal
   try {
     const r = await pedir(principal)
-    if (esEstaTienda(r)) return 'directo'
+    if (esEstaTienda(r)) return { forma: 'directo', estado: 'respondio' }
     if (r.status >= 300 && r.status < 400) {
       const destino = r.headers.get('location') || ''
       let hostDestino = ''
       try {
         hostDestino = new URL(destino, `https://${principal}`).hostname.toLowerCase()
       } catch {
-        return null
+        return { forma: null, estado: 'respondio' }
       }
-      if (hostDestino !== `www.${principal}`) return null
+      if (hostDestino !== `www.${principal}`) return { forma: null, estado: 'respondio' }
       const r2 = await pedir(hostDestino)
-      return esEstaTienda(r2) ? 'via-www' : null
+      return { forma: esEstaTienda(r2) ? 'via-www' : null, estado: 'respondio' }
     }
-    return null
+    return { forma: null, estado: 'respondio' }
   } catch {
-    return null
+    return { forma: null, estado: sinRespuesta ? 'sin-respuesta' : 'respondio' }
   }
+}
+
+/**
+ * ¿Cómo sirve hoy el principal? Pide `/robots.txt` (barato, pasa por el middleware) y mira que
+ * responda ESTA aplicación para ESE dominio (`x-custom-domain`). Un salto de Vercel a www se
+ * sigue a mano una vez. Cualquier otra cosa (404, sin DNS, otra app, tiempo agotado) → null.
+ * `tiempoLimiteMs` es el tiempo TOTAL de la sonda (antes era por petición).
+ */
+export async function formaDelPrincipal(
+  principal: string,
+  fetchImpl: typeof fetch = fetch,
+  tiempoLimiteMs = SONDA_MS
+): Promise<FormaPrincipal | null> {
+  return (await sondearPrincipal(principal, fetchImpl, tiempoLimiteMs)).forma
 }

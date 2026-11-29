@@ -3,7 +3,7 @@
  * activas y con `applies_to_web`. Si no cumple, el fin es null y el
  * contador aplica su acción al terminar.
  */
-import { createAdminClient } from '@/lib/supabase/server'
+import { createLecturaClient } from '@/lib/supabase/server'
 import type { ConversionSitio } from '@/lib/website/conversion'
 
 export function idsPromocion(conversion: ConversionSitio | null | undefined): string[] {
@@ -28,7 +28,7 @@ export async function finesPromocion(organizationId: number, ids: string[], zona
   const salida: Record<string, string | null> = {}
   for (const id of unicos) salida[id] = null
   if (!unicos.length) return salida
-  const supabase = createAdminClient()
+  const supabase = createLecturaClient()
   if (!supabase) return salida
   const { data, error } = await supabase
     .from('promotions')
