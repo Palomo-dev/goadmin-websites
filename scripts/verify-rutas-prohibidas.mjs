@@ -305,6 +305,14 @@ const PROHIBIDAS = [
  *   400 DATOS_INCOMPLETOS. Cada `if` con su `else` de hoy: sin configuración o si la lectura falla,
  *   nada nuevo. No toca precios, envío, stock, cobro ni la respuesta del pedido creado.
  * Vence el 2026-12-12. Comprobado por scripts/verify-formulario-checkout.mjs y verify-checkout-v2.mjs.
+ *
+ * 2026-11-29 — Pasarela apagada en el ERP (t582u, encargo del dueño): solo QUÉ métodos se listan.
+ * - lib/checkout/metodosPagoSitio.ts: lee todas las filas de organization_payment_methods (con el
+ *   mismo respaldo de columnas) para saber qué conexión o proveedor tiene fila propia. Si la fila
+ *   está apagada (is_active o show_on_website en false), su pasarela conectada no se agrega; una
+ *   fila de pasarela sin conexión activa no sale como nativa. Misma forma y orden; no toca el cobro,
+ *   init, webhooks ni el diseño del checkout.
+ * Vence el 2026-12-13. Comprobado por scripts/verify-metodos-visibles.mjs y verify-uso-pasarela.mjs.
  */
 const PERMITIDAS_TEMPORALES = [
   { ruta: 'app/api/orders/route.ts', hasta: '2026-12-07', motivo: 'Logística Fase 1: envío decidido en el servidor' },
@@ -344,6 +352,7 @@ const PERMITIDAS_TEMPORALES = [
   { ruta: 'components/site/CheckoutWizard.tsx', hasta: '2026-12-12', motivo: 'Checkout v2 Parte F: campos en el orden del ERP (extracción; sin configuración, el DOM de siempre)' },
   { ruta: 'app/api/orders/route.ts', hasta: '2026-12-12', motivo: 'Checkout v2 Parte F: con formulario configurado, 400 DATOS_INCOMPLETOS si faltan los indispensables' },
   { ruta: 'lib/checkout/metodosPagoSitio.ts', hasta: '2026-12-10', motivo: 'Uso de la pasarela en la tienda: lee website_usage (sin la columna, la lectura de antes)' },
+  { ruta: 'lib/checkout/metodosPagoSitio.ts', hasta: '2026-12-13', motivo: 'Pasarela apagada en el ERP no se lista en la tienda (solo visibilidad; cobro intacto)' },
   { ruta: 'app/api/orders/[id]/tracking/route.ts', hasta: '2026-12-10', motivo: 'Uso de la pasarela: «Pagar con otro medio» sin las «solo anticipo» (o sin las «solo pago completo» si falta el anticipo)' },
 ]
 

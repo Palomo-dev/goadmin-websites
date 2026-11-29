@@ -53,9 +53,11 @@ const fila = (id, code, conexion, orden, uso) => ({
 const condicionesAnticipo = {
   contraentrega: { version: 1, sedes: { [SEDE]: { ofrecer: true, anticipo: { tipo: 'fijo', valorFijo: 10000, pasarela: null, plazoMinutos: 30 } } } },
 }
+const conexion = (id, code) => ({ id, environment: 'production', status: 'connected', integration_connectors: { code, name: code } })
+// Cada fila de pasarela con su conexión conectada (una fila de pasarela sin conexión no cobra y no sale).
 const base = (usos, extra = {}) => ({
   sinColumnaUso: false,
-  conexiones: [],
+  conexiones: [conexion('c-wompi', 'wompi_co'), conexion('c-mp', 'mp_checkout'), conexion('c-bold', 'bold_link')],
   metodos: [
     { ...fila(1, 'cash', null, 0, 'ambos'), settings: condicionesAnticipo },
     fila(2, 'wompi', 'c-wompi', 1, usos.wompi),
@@ -123,8 +125,8 @@ igual('3g: y el checkout sigue con todas', await checkout(), HOY_CHECKOUT)
 globalThis.__bdUso = base({ ...AMBOS, wompi: 'solo_pago_completo' })
 igual('4a: anticipo en curso con wompi se sigue cobrando con wompi', await permitida('wompi', { advance_gateway: 'wompi_co' }), 'wompi_co')
 igual('4b: otra pasarela «solo pago completo» no entra por esa puerta', await permitida('wompi', { advance_gateway: 'mp_checkout' }), null)
-globalThis.__bdUso.metodos = globalThis.__bdUso.metodos.filter((m) => m.payment_method_code !== 'wompi')
-igual('4c: si ya no está activa, no', await permitida('wompi', { advance_gateway: 'wompi_co' }), null)
+globalThis.__bdUso.metodos = globalThis.__bdUso.metodos.map((m) => (m.payment_method_code === 'wompi' ? { ...m, is_active: false } : m))
+igual('4c: si ya no está activa (apagada en el ERP), no', await permitida('wompi', { advance_gateway: 'wompi_co' }), null)
 
 // ── 5. Nativos ──
 globalThis.__bdUso = base({ ...AMBOS, transfer: 'solo_anticipo' })
