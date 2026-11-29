@@ -63,6 +63,8 @@ import { JsonLd, buildOrganizationJsonLd, buildWebsiteJsonLd, buildBreadcrumbJso
 import { getAuthCustomer } from '@/lib/get-auth-customer'
 import { conPrefijo } from '@/lib/outlet/rutaSitio'
 import { redirect } from 'next/navigation'
+import { redirigirONoEncontrado } from '@/lib/site/redireccionONoEncontrado'
+import { PaginaNoEncontradaTienda } from '@/components/site/PaginaNoEncontradaTienda'
 import { refMesaDeUrl } from '@/lib/restaurant/mesaQR'
 import { cartaDeLaSedeDeLaMesa } from '@/lib/restaurant/cartaDeSede'
 import { cartaQrRecibeMesa, esPaginaModoMesa } from '@/lib/restaurant/modoMesa'
@@ -624,20 +626,19 @@ export default async function CatchAllPage({ params, searchParams }: { params: P
     // Sin página, o fuera de la vista previa del borrador: como siempre.
   }
 
-  // 4. Página no encontrada
-  return (
-    <OrganizationLayout organization={organization} template={template} primaryColor={primaryColor} headerNav={headerNav} headerNavTree={headerNavTree} menuCategories={menuCategories} megaMenuItems={megaMenuItems ?? undefined} footerNav={footerNav} footerNavTree={footerNavTree} menus={footerMenus ?? []} metaPixelId={metaPixelId} googleAdsConfig={googleAdsConfig} taxSettings={taxSettings} frozenReason={frozenReason} effectiveSettings={settings} outlet={outlet} branchId={branchId} showCurrencyCode={showCurrencyCode} currencyPosition={currencyPosition}>
-      <div className="min-h-[60vh] flex items-center justify-center">
-        <div className="text-center">
-          <h1 className="text-4xl font-bold text-gray-800 mb-4">404</h1>
-          <p className="text-gray-600 mb-6">Página no encontrada</p>
-          <a href="/" className="text-white px-6 py-2 rounded-lg" style={{ backgroundColor: primaryColor }}>
-            Volver al Inicio
-          </a>
-        </div>
-      </div>
-    </OrganizationLayout>
-  )
+  // 4. Página no encontrada (ni del constructor ni de los slugs conocidos): redirección permanente
+  //    si la tienda configuró un destino para esta ruta (website_redirects, en el ERP); si no, el
+  //    404 común de la tienda (app/not-found.tsx: su cabecera y su pie, en español, HTTP 404).
+  //    La raíz del sitio sin portada es un sitio a medio armar, no una URL vieja: mismo diseño,
+  //    pero sin cambiar su código HTTP de siempre (200) para no tumbar la portada de nadie.
+  if (effectivePath.length === 0) return <PaginaNoEncontradaTienda ctx={ctx} />
+  return redirigirONoEncontrado({
+    organizationId: organization.id,
+    ruta: `/${effectivePath.join('/')}`,
+    branchId,
+    prefijoSede: prefijo,
+    consulta: resolvedSearchParams,
+  })
 }
 
 /**

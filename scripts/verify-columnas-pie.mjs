@@ -315,7 +315,10 @@ const layout = leer('components/site/OrganizationLayout.tsx')
 check(layout.includes('resolverPieSitio(') && layout.includes('menus={pie.menus}') && layout.includes('paginasPie={pie.paginasPie}'), 'OrganizationLayout resuelve el pie (menús y nombre) y lo pasa')
 check(layout.includes('leerSitio: getSitioPublicoV2') && layout.includes('leerCategorias: getCategoriasMenuV2') && layout.includes("getWebsiteMenusByLocation(organizationId, 'footer', branchId)"), 'OrganizationLayout usa las lecturas cacheadas de getOrgContext')
 const comodin = leer('app/[[...slug]]/page.tsx')
-check(comodin.split('menus={footerMenus ?? []}').length - 1 === 4 && !comodin.includes('footerMenus : undefined'), 'la comodín siempre pasa `menus` (también vacíos): el layout no los vuelve a leer')
+// Eran 4: el cuarto era el «404 Página no encontrada» propio de la comodín, que ahora pinta el 404
+// común de la tienda (components/site/PaginaNoEncontradaTienda.tsx), también con `menus`.
+check(comodin.split('menus={footerMenus ?? []}').length - 1 === 3 && !comodin.includes('footerMenus : undefined'), 'la comodín siempre pasa `menus` (también vacíos): el layout no los vuelve a leer')
+check(leer('components/site/PaginaNoEncontradaTienda.tsx').includes('menus={websiteMenus ?? []}'), 'el 404 de la tienda también pasa `menus` al layout')
 const ctxFuente = leer('lib/get-org-context.ts')
 check(ctxFuente.includes("import { menuItemToPageWithChildren } from '@/lib/website/pieSitio'") && !ctxFuente.includes('function menuItemToPageWithChildren'), 'getOrgContext y el layout comparten menuItemToPageWithChildren')
 const cliente = leer('components/site/OrganizationLayoutCliente.tsx')

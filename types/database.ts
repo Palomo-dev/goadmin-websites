@@ -786,6 +786,39 @@ export interface Database {
           is_active?: boolean
         }
       }
+      /**
+       * Redirecciones del sitio público, por organización (y opcionalmente por sede). Las edita el
+       * ERP; el sitio solo las lee (lib/site/redireccionONoEncontrado.ts). Migración PENDIENTE de
+       * aplicar: mientras no exista, la lectura falla y la tienda responde su 404 (sin redirigir).
+       */
+      website_redirects: {
+        Row: {
+          id: string
+          organization_id: number
+          /** NULL = todas las sedes; con valor, solo esa sede (gana a la general). */
+          branch_id: number | null
+          /** Ruta del sitio sin host ni prefijo de sede: `/categorias/slug-viejo`. */
+          from_path: string
+          /** Ruta interna de la misma tienda: `/categorias/slug-nuevo`. */
+          to_path: string
+          is_active: boolean
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          organization_id: number
+          branch_id?: number | null
+          from_path: string
+          to_path: string
+          is_active?: boolean
+        }
+        Update: {
+          branch_id?: number | null
+          from_path?: string
+          to_path?: string
+          is_active?: boolean
+        }
+      }
       website_menu_items: {
         Row: {
           id: string

@@ -165,7 +165,10 @@ ok(/currentSlug === SLUG_PAGINA_MEMBRESIAS\) \{\n[^\n]*enEditor[^\n]*\n\s*if \(!
 ok(/case SLUG_PAGINA_MEMBRESIAS: \{[\s\S]*?seccionesMembresiasPorDefecto\(\)[\s\S]*?<Layout>/.test(comodin), 'sin página del editor: la plantilla con el layout de la tienda')
 ok(existsSync(join(ROOT, 'app/membresias/not-found.tsx')), 'existe el 404 propio de /membresias')
 const noDisponible = leer('app/membresias/not-found.tsx')
-ok(noDisponible.includes('<OrganizationLayout') && noDisponible.includes('Esta página no está disponible'), '404 con cabecera, pie y estilo de la tienda')
+// El 404 de membresías usa el componente común del 404 de la tienda (cabecera, pie y color).
+const comun404 = leer('components/site/PaginaNoEncontradaTienda.tsx')
+ok(/<PaginaNoEncontradaTienda[\s\S]*?ctx=\{ctx\}/.test(noDisponible) && comun404.includes('<OrganizationLayout') && noDisponible.includes('Esta página no está disponible'), '404 con cabecera, pie y estilo de la tienda')
+ok(!/GO Admin|>GO</.test(comun404.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '')), 'el 404 común no muestra la marca de GO Admin')
 ok(!/GO Admin|>GO</.test(noDisponible.replace(/\/\*[\s\S]*?\*\//g, '')), 'el 404 no muestra la marca de GO Admin')
 ok(/getPlanesDeSeccion[\s\S]*?robots: \{ index: false/.test(paginaRuta), 'sin planes: noindex en los metadatos')
 const contexto = leer('lib/get-org-context.ts')

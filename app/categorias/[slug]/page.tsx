@@ -1,4 +1,4 @@
-import { notFound } from 'next/navigation'
+import { redirigirONoEncontrado } from '@/lib/site/redireccionONoEncontrado'
 import { getCategoryBySlug, getSubcategories, getProductsByCategoryPaginated, getParentCategory, getMetaPixelId, getGoogleAdsConfig, getWebsitePageByType } from '@/lib/supabase/queries'
 import { getOrgContext } from '@/lib/get-org-context'
 import { getPlantillaPublica } from '@/lib/website/v2/lectorPublico'
@@ -25,7 +25,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   if (!ctx) return { title: 'Categoría' }
   const { slug } = await params
   const category = await getCategoryBySlug(ctx.organization.id, slug, ctx.branchId)
-  if (!category) return { title: 'Categoría no encontrada' }
+  if (!category) return { title: 'Categoría no encontrada', robots: { index: false, follow: true } }
   return {
     title: `${category.meta_title || category.name}${ctx.outlet ? ` · ${ctx.outlet.branchName}` : ''} | ${ctx.organization.name}`,
     description: category.meta_description || category.description || `Productos de ${category.name}`,
@@ -53,7 +53,18 @@ export default async function CategoriaSlugPage({
     getMetaPixelId(organization.id),
     getGoogleAdsConfig(organization.id)
   ])
-  if (!category) return notFound()
+  // Categoría inactiva (desactivada en el ERP) o slug que ya no existe: redirección permanente si
+  // la tienda configuró un destino (website_redirects); si no, el 404 de la tienda en español
+  // (app/not-found.tsx), nunca el 404 genérico de Next. Sin destino no se adivina ninguno.
+  if (!category) {
+    return redirigirONoEncontrado({
+      organizationId: organization.id,
+      ruta: `/categorias/${slug}`,
+      branchId,
+      prefijoSede: ctx.prefijoSede,
+      consulta: resolvedSearchParams,
+    })
+  }
 
   // F9.4 — Plantilla de detalle de categoría editable (antes de los productos: su orden al entrar
   // y sus productos por página deciden la consulta). Sitio V2: la revisión publicada; legacy: igual.

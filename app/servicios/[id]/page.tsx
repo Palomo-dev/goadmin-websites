@@ -3,6 +3,7 @@ import { isValidUUID } from '@/lib/utils'
 import { getServiceById } from '@/lib/supabase/queries'
 import { OrganizationLayout } from '@/components/site/OrganizationLayout'
 import { NotFoundPage } from '@/components/site/NotFoundPage'
+import { redirigirONoEncontrado } from '@/lib/site/redireccionONoEncontrado'
 import { Metadata } from 'next'
 import Link from '@/components/site/Enlace'
 import { colorCabeceraDe } from '@/lib/navegacion/coloresVolver'
@@ -25,11 +26,14 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
   if (!ctx) return <NotFoundPage />
 
   const { id } = await params
-  if (!isValidUUID(id)) return <NotFoundPage />
+  // Servicio inexistente en una tienda que SÍ existe: redirección configurada o el 404 de la tienda
+  // (app/not-found.tsx), no «Sitio no encontrado» de GO Admin.
+  const noEncontrado = () => redirigirONoEncontrado({ organizationId: ctx.organization.id, ruta: `/servicios/${id}`, branchId: ctx.branchId, prefijoSede: ctx.prefijoSede })
+  if (!isValidUUID(id)) return noEncontrado()
   const { organization, primaryColor, template, headerNav, footerNav, frozenReason } = ctx
 
   const result = await getServiceById(id, organization.id)
-  if (!result) return <NotFoundPage />
+  if (!result) return noEncontrado()
 
   const { service: os, charges } = result
   const svc = os.services || {}

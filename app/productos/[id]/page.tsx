@@ -8,8 +8,8 @@ import { isValidUUID } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Metadata } from 'next'
 import { cache } from 'react'
-import Link from '@/components/site/Enlace'
 import { permanentRedirect } from 'next/navigation'
+import { redirigirONoEncontrado } from '@/lib/site/redireccionONoEncontrado'
 import { ShoppingCart, Package, Truck, Shield, Star, Layers } from 'lucide-react'
 import { AddToCartButton } from '@/components/site/AddToCartButton'
 import { ProductImageGallery } from '@/components/site/ProductImageGallery'
@@ -268,7 +268,9 @@ export default async function ProductoDetailPage({
     // Id numérico: redirigir a la URL canónica por UUID. Lo demás, como antes.
     const uuid = await uuidDeIdNumerico(id, ctx.organization.id)
     if (uuid) permanentRedirect(conPrefijo(`/productos/${uuid}`, ctx.prefijoSede ?? ''))
-    return <NotFoundPage />
+    // Ni id numérico conocido ni UUID: redirección configurada o el 404 de la tienda (no el de
+    // GO Admin: la tienda sí existe).
+    return redirigirONoEncontrado({ organizationId: ctx.organization.id, ruta: `/productos/${id}`, branchId: ctx.branchId, prefijoSede: ctx.prefijoSede })
   }
   const { organization, primaryColor, template, headerNav, footerNav, frozenReason, branchId } = ctx
   // Sede servida por prefijo de ruta: los enlaces de la ficha se quedan en la sede (otra carta,
@@ -277,17 +279,9 @@ export default async function ProductoDetailPage({
 
   const product = await getProduct(id, organization.id, branchId)
   if (!product) {
-    return (
-      <OrganizationLayout organization={organization} template={template} primaryColor={primaryColor} headerNav={headerNav} footerNav={footerNav} frozenReason={frozenReason} branchId={branchId} menuCategories={ctx.menuCategories}>
-        <div className="min-h-[60vh] flex items-center justify-center">
-          <div className="text-center">
-            <p className="text-4xl mb-3">📦</p>
-            <h1 className="text-xl font-bold text-gray-800 dark:text-gray-200 mb-2">Producto no encontrado</h1>
-            <Link href={conPrefijo('/productos', prefijo)} className="text-sm hover:underline" style={{ color: primaryColor }}>Ver todos los productos</Link>
-          </div>
-        </div>
-      </OrganizationLayout>
-    )
+    // Producto borrado, oculto en la sede o de otra tienda: redirección configurada en el ERP
+    // (website_redirects) o el 404 común de la tienda (app/not-found.tsx), con HTTP 404.
+    return redirigirONoEncontrado({ organizationId: organization.id, ruta: `/productos/${id}`, branchId, prefijoSede: prefijo })
   }
 
   const price = product.product_prices?.[0]
