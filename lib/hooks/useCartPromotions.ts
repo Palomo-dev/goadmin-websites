@@ -93,6 +93,10 @@ export function useCartPromotions({ organizationId, branchId, sedeElegidaId = nu
           ...(data?.volumeHints && typeof data.volumeHints === 'object' ? { volumeHints: data.volumeHints } : {}),
           // Empujón de «compra X lleva Y» por línea («Agrega 1 más y llévala gratis (2×1)»).
           ...(data?.freeHints && typeof data.freeHints === 'object' ? { freeHints: data.freeHints } : {}),
+          // Promociones que el carrito ya gana con cada método de pago («−30%» en la tarjeta del método).
+          ...(data?.paymentMethodHints && typeof data.paymentMethodHints === 'object' && !Array.isArray(data.paymentMethodHints)
+            ? { paymentMethodHints: data.paymentMethodHints }
+            : {}),
         })
       } catch {
         if (seq === requestSeq.current) setResult(EMPTY)

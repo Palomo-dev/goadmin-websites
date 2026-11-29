@@ -197,6 +197,26 @@ export interface PromotionEvaluation {
   volumeHints?: Record<string, VolumeHint>
   /** Empujón de «compra X lleva Y» por id de línea (opcional: respuestas viejas no lo traen). */
   freeHints?: Record<string, FreeUnitHint>
+  /**
+   * Promociones que el carrito YA gana con cada método de pago (clave = código del método, p. ej.
+   * `mp`), para pintar «−30%» en la tarjeta del método. Solo informativo: sale de `pistasMetodoPago`
+   * con el mismo `calculatePromotions` que cobra. Opcional: solo lo pide `/api/promotions/check`.
+   */
+  paymentMethodHints?: Record<string, PaymentMethodHint[]>
+}
+
+/**
+ * Una promoción con condición de método de pago que el carrito ya cumple con ese método. Solo
+ * informativo (la etiqueta de la tarjeta del método): el descuento que cuenta lo calcula el cobro.
+ */
+export interface PaymentMethodHint {
+  promotionId: string
+  promotionName: string
+  promotion_type: string
+  /** Texto corto de la etiqueta: «−30%», «−$ 5.000», «3×2», «Envío gratis». */
+  label: string
+  /** Lo que la promoción descontaría con ese método (mismo cálculo que el cobro). */
+  discount: number
 }
 
 const EMPTY: PromotionEvaluation = { promotions: [], totalDiscount: 0, itemDiscounts: {} }
@@ -924,7 +944,7 @@ function pistasCompraLleva(promotions: PromotionRow[], vivos: ResolvedPromoItem[
     const applicable = vivos.filter((i) => itemMatchesRules(i, rulesOf(p), p.applies_to))
     if (applicable.length === 0) continue
     const ciclo = lleva < compra ? compra : compra + lleva
-    const label = lleva < compra ? `${compra}×${lleva}` : `${compra + lleva}×${compra}`
+    const label = etiquetaCompraLleva(compra, lleva)
     const minMoney = Number(p.min_purchase_amount || 0)
     const baseCompra = purchaseScope(p) === 'cart' ? cartSubtotal : applicable.reduce((s, i) => s + i.price * i.quantity, 0)
     const descuentoHoy = calculatePromotionDiscount(p, applicable).discount
@@ -952,6 +972,108 @@ function pistasCompraLleva(promotions: PromotionRow[], vivos: ResolvedPromoItem[
         break
       }
     }
+  }
+  return out
+}
+
+/** «3×2» / «2×1» de compra X lleva Y: llevas tantas, pagas tantas (misma regla que el cobro). */
+export function etiquetaCompraLleva(compra: number, lleva: number): string {
+  return lleva < compra ? `${compra}×${lleva}` : `${compra + lleva}×${compra}`
+}
+
+// ── Etiqueta de promoción en el método de pago ──────────────────────────────
+
+/**
+ * Prefijo de la etiqueta de descuento en la tarjeta del método («−30%»). Juan dijo algo como
+ * «+30%»; se usa «−» porque «+» se lee como recargo. Para cambiarlo, solo esta constante.
+ */
+export const PREFIJO_ETIQUETA = '−'
+
+const LARGO_MAX_NOMBRE_ETIQUETA = 14
+
+/** Pesos con el formato del escaparate: `$ 5.000`. */
+export function formatoPesosEtiqueta(n: number): string {
+  return `$ ${Math.round(Number(n) || 0).toLocaleString('es-CO')}`
+}
+
+function numeroCorto(n: number): string {
+  return n.toLocaleString('es-CO', { maximumFractionDigits: 2 })
+}
+
+/**
+ * Texto de la etiqueta del método de pago, SIEMPRE desde la configuración de la promoción (nunca
+ * «30%» ni «100.000» fijos): si la promoción se edita en el ERP, el texto cambia solo.
+ *  - porcentaje / paquete sin precio → «−30%» (sin decimales si es entero)
+ *  - monto fijo → «−$ 5.000» (lo que descuenta)
+ *  - envío gratis → «Envío gratis»
+ *  - compra X lleva Y → «3×2»
+ *  - otro → el nombre, recortado a ~14 caracteres
+ */
+export function etiquetaPromoMetodo(
+  promo: Pick<PromotionRow, 'name' | 'promotion_type' | 'discount_value'> &
+    Partial<Pick<PromotionRow, 'buy_quantity' | 'get_quantity' | 'bundle_price'>> & { discount?: number | null },
+  fmt: (n: number) => string = formatoPesosEtiqueta,
+): string {
+  const valor = Number(promo.discount_value || 0)
+  const tipo = String(promo.promotion_type)
+  if ((tipo === 'percentage' || (tipo === 'bundle' && !(Number(promo.bundle_price || 0) > 0))) && valor > 0) {
+    return `${PREFIJO_ETIQUETA}${numeroCorto(valor)}%`
+  }
+  if (tipo === 'fixed_amount') {
+    const monto = Number(promo.discount) > 0 ? Number(promo.discount) : valor
+    if (monto > 0) return `${PREFIJO_ETIQUETA}${fmt(monto)}`
+  }
+  if (tipo === 'free_shipping') return 'Envío gratis'
+  if (tipo === 'buy_x_get_y') {
+    const compra = positiveInt(promo.buy_quantity)
+    const lleva = positiveInt(promo.get_quantity)
+    if (compra != null && lleva != null) return etiquetaCompraLleva(compra, lleva)
+  }
+  const nombre = String(promo.name ?? '').trim()
+  return nombre.length > LARGO_MAX_NOMBRE_ETIQUETA ? `${nombre.slice(0, LARGO_MAX_NOMBRE_ETIQUETA - 1).trimEnd()}…` : nombre
+}
+
+/**
+ * Promociones con condición de método de pago que el carrito YA gana con cada método. Pura.
+ *
+ * Para cada código distinto de `payment_method_codes` de las promociones cargadas corre el MISMO
+ * `calculatePromotions` del cobro con ese método, y se queda con las aplicadas que piden ese
+ * método y descuentan algo. Así respeta vigencia, horario, sede, cliente/segmento, compra y
+ * cantidad mínimas, reglas y combinabilidad/exclusividad exactamente como se cobraría. Las
+ * promociones sin condición de método nunca salen aquí (aplican con todos y ya van en el resumen).
+ * Sin promociones con método: `{}` y no se calcula nada más.
+ *
+ * Envío gratis: el motor web no lo descuenta (`calculatePromotionDiscount` lo ignora y el cobro
+ * tampoco), así que una promoción de envío gratis por método no genera pista: prometerlo en la
+ * tarjeta no coincidiría con lo que se cobra.
+ */
+export function pistasMetodoPago(
+  promos: PromotionRow[],
+  items: ResolvedPromoItem[],
+  opts: CalculateOptions = {},
+): Record<string, PaymentMethodHint[]> {
+  const codigos = new Set<string>()
+  for (const p of promos) for (const c of codigosMetodoPromocion(p.payment_method_codes) ?? []) codigos.add(c)
+  if (codigos.size === 0 || items.length === 0) return {}
+
+  const porId = new Map(promos.map((p) => [p.id, p]))
+  const out: Record<string, PaymentMethodHint[]> = {}
+  for (const codigo of codigos) {
+    const r = calculatePromotions(promos, items, { ...opts, paymentMethod: codigo })
+    const pistas: PaymentMethodHint[] = []
+    for (const a of r.promotions) {
+      const fila = porId.get(a.id)
+      if (!fila || !(a.discount > 0)) continue
+      if (!(codigosMetodoPromocion(fila.payment_method_codes) ?? []).includes(codigo)) continue
+      pistas.push({
+        promotionId: a.id,
+        promotionName: a.name,
+        promotion_type: a.promotion_type,
+        label: etiquetaPromoMetodo({ ...fila, discount: a.discount }),
+        discount: a.discount,
+      })
+    }
+    if (pistas.length > 0) out[codigo] = pistas
   }
   return out
 }
@@ -1003,6 +1125,12 @@ export interface EvaluateCartInput {
   items: PromoCartItem[]
   date?: Date
   timeZone?: string
+  /**
+   * Calcula también `paymentMethodHints` (la etiqueta «−30%» de cada método en el checkout) con las
+   * promociones, productos y cliente ya cargados: cero consultas extra. Por defecto false.
+   * `/api/orders` NO la activa: el cobro no cambia.
+   */
+  incluirPistasMetodo?: boolean
 }
 
 /**
@@ -1062,7 +1190,11 @@ export async function evaluateCartPromotions(supabase: any, input: EvaluateCartI
   })
 
   const cliente = await cargarClienteSesion(supabase, organizationId, input.sessionCustomerId ?? null, promos as PromotionRow[])
-  return calculatePromotions(promos as PromotionRow[], resolved, { branchId, paymentMethod, date: input.date, timeZone: input.timeZone, cliente })
+  const opciones: CalculateOptions = { branchId, paymentMethod, date: input.date, timeZone: input.timeZone, cliente }
+  const result = calculatePromotions(promos as PromotionRow[], resolved, opciones)
+  if (input.incluirPistasMetodo !== true) return result
+  const paymentMethodHints = pistasMetodoPago(promos as PromotionRow[], resolved, opciones)
+  return Object.keys(paymentMethodHints).length > 0 ? { ...result, paymentMethodHints } : result
 }
 
 /**

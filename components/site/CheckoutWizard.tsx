@@ -49,6 +49,7 @@ import { contenidoBarraPago, contenidoBarraPagoComputador, motivoBarraApagada, n
 import { descripcionMetodo, iconoMetodo, metodoDeRespaldo, metodoDeTraspaso, metodoPreseleccionado, nombrePasarelaMetodo, type TipoEntregaResumen } from './checkout/resumenPago'
 import { ChipEntregaResumen, MediosPagoAceptados, SellosConfianza } from './checkout/ResumenPagoPiezas'
 import { TarjetaMetodoPago } from './checkout/TarjetaMetodoPago'
+import { textoDeEtiqueta } from './checkout/etiquetaMetodoPago'
 // Checkout v2 (Figma «16 Sitio web» › Checkout v2 3117-87133, aprobado 2026-11-24): piezas extraídas
 // y reglas puras (components/site/checkout/*; scripts/verify-checkout-v2.mjs).
 import { PasosCheckout } from './checkout/PasosCheckout'
@@ -314,6 +315,7 @@ export function CheckoutWizard({ organizationId, primaryColor, paymentMethods: t
     totalDiscount: promoDiscount,
     itemDiscounts: promoItemDiscounts,
     volumeHints: promoVolumeHints,
+    paymentMethodHints: promoPistasMetodo,
   } = useCartPromotions({ organizationId, branchId: sedePromocion, items: cartItems, paymentMethod })
 
   // Dynamic shipping states
@@ -1980,6 +1982,10 @@ export function CheckoutWizard({ organizationId, primaryColor, paymentMethods: t
               color={primaryColor}
               apagada={method.id === 'cash' && !!ce.estado && !ce.estado.disponible}
               onSeleccionar={() => elegirMetodo(method.id)}
+              // Promoción que el carrito YA gana con este método («−30%»), elegido o no: así el cliente
+              // la descubre. Solo informativo (el cobro lo recalcula /api/orders). Para verla solo al
+              // elegirlo bastaría `elegido && …`.
+              etiqueta={textoDeEtiqueta(promoPistasMetodo?.[method.id], fmtPrice)}
             >
               {/* Contraentrega con condiciones: motivo si no aplica, desglose y pasarela del anticipo si sí. */}
               {method.id === 'cash' && ce.estado && (

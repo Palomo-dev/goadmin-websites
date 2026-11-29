@@ -41,7 +41,7 @@ async function sedeDelCarrito(supabase: ReturnType<typeof getSupabase>, organiza
  * POST /api/promotions/check
  * Detecta y calcula promociones automáticas para los items del carrito.
  * Body: { organizationId, branchId?, paymentMethod?, items: { id, productId?, name, price, quantity }[] }
- * Returns: { promotions: AppliedPromotion[], totalDiscount, itemDiscounts }
+ * Returns: { promotions: AppliedPromotion[], totalDiscount, itemDiscounts, volumeHints?, freeHints?, paymentMethodHints? }
  *
  * La lógica vive en `lib/promotions.ts` y es la misma que usa `/api/orders`
  * al recalcular en servidor, así el cliente ve el mismo descuento que se cobra.
@@ -78,6 +78,8 @@ export async function POST(request: NextRequest) {
       paymentMethod: typeof paymentMethod === 'string' && paymentMethod.trim() ? paymentMethod.trim() : null,
       sessionCustomerId: cliente?.id ?? null,
       items,
+      // Etiqueta «−30%» en cada método del checkout (`paymentMethodHints`). Solo informativo; /api/orders no la pide.
+      incluirPistasMetodo: true,
     })
 
     return NextResponse.json(result)

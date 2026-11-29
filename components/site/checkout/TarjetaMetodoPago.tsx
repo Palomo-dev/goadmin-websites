@@ -12,6 +12,7 @@
 import type { ReactNode } from 'react'
 import { ArrowLeftRight, Banknote, Coins, CreditCard, Globe, Landmark, QrCode, Smartphone, Store, Truck, Wallet, Zap, type LucideIcon } from 'lucide-react'
 import type { IconoMetodo, NombreIconoMetodo, TonoIconoMetodo } from './resumenPago'
+import { coloresEtiqueta } from './etiquetaMetodoPago'
 
 const ESTILO_TONO: Record<TonoIconoMetodo, string> = {
   verde: 'bg-green-50 border-green-200 text-green-600',
@@ -63,10 +64,15 @@ interface Props {
   /** Apagada (contraentrega que no aplica): se puede tocar para ver el motivo. */
   apagada?: boolean
   onSeleccionar: () => void
+  /**
+   * Promoción que el carrito ya gana con este método («−30%»). Pastilla pequeña junto al título,
+   * en el color de la tienda. Sin ella la tarjeta queda igual que siempre.
+   */
+  etiqueta?: string | null
   children?: ReactNode
 }
 
-export function TarjetaMetodoPago({ id, titulo, descripcion, descripcionEnColor = false, icono, seleccionada, color, apagada = false, onSeleccionar, children }: Props) {
+export function TarjetaMetodoPago({ id, titulo, descripcion, descripcionEnColor = false, icono, seleccionada, color, apagada = false, onSeleccionar, etiqueta = null, children }: Props) {
   return (
     <div
       data-metodo-pago={id}
@@ -89,7 +95,23 @@ export function TarjetaMetodoPago({ id, titulo, descripcion, descripcionEnColor 
           {seleccionada && <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: color }} />}
         </span>
         <span className={`min-w-0 flex-1 ${apagada ? 'opacity-70' : ''}`}>
-          <span className="block font-semibold text-gray-900">{titulo}</span>
+          {etiqueta ? (
+            // Título y pastilla en la misma línea: el título se trunca antes que la pastilla, y la
+            // pastilla (leading-none, más baja que el texto) no cambia la altura de la tarjeta.
+            <span className="flex min-w-0 items-center gap-2">
+              <span className="block min-w-0 truncate font-semibold text-gray-900">{titulo}</span>
+              <span
+                data-etiqueta-promo-metodo={id}
+                aria-label={`Promoción ${titulo}: ${etiqueta}`}
+                className="flex-shrink-0 whitespace-nowrap rounded-full px-1.5 py-0.5 text-[11px] font-semibold leading-none transition-colors duration-150 animate-in fade-in"
+                style={coloresEtiqueta(color, seleccionada)}
+              >
+                {etiqueta}
+              </span>
+            </span>
+          ) : (
+            <span className="block font-semibold text-gray-900">{titulo}</span>
+          )}
           {descripcion ? (
             <span className={`mt-0.5 block text-xs ${descripcionEnColor ? 'font-medium' : 'text-gray-500'}`} style={descripcionEnColor ? { color } : undefined}>
               {descripcion}

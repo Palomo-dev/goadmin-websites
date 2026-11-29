@@ -9,7 +9,7 @@
  * DIDI solo en El Socorro 117, no en San Javier 120 ni en La 88 121).
  */
 import { readFileSync } from 'node:fs'
-import { stripTypeScriptTypes } from 'node:module'
+import { register, stripTypeScriptTypes } from 'node:module'
 import assert from 'node:assert/strict'
 
 const src = readFileSync(new URL('../lib/payments/metodosPorSucursal.ts', import.meta.url), 'utf8')
@@ -71,8 +71,11 @@ caso('sin sede elegida, el checkout filtra con la sede por defecto de /api/order
 })
 
 // ── Promociones por método de pago (promotions.payment_method_codes) ──
-const srcPromo = readFileSync(new URL('../lib/promotions.ts', import.meta.url), 'utf8')
-const P = await import('data:text/javascript,' + encodeURIComponent(stripTypeScriptTypes(srcPromo)))
+// El motor importa `./promociones/precioVolumen`: desde un data: URL no se resuelve. Se importa el
+// archivo real con --experimental-strip-types y el gancho resolver-ts (ver package.json).
+// El gancho se registra aquí también para que `node scripts/verify-metodos-sede.mjs` funcione solo.
+register('./resolver-ts.ganchos.mjs', import.meta.url)
+const P = await import('../lib/promotions.ts')
 const promoBase = (extra = {}) => ({
   id: 'p1', name: '10 % DIDI', is_active: true, applies_to_web: true, applies_to: 'all', promotion_type: 'percentage',
   discount_value: 10, start_date: '2026-01-01T00:00:00Z', end_date: null, branches: null, promotion_rules: [], ...extra,
