@@ -7,7 +7,8 @@ import { ProductCard, getProductImageUrl, getProductPrice, getProductComparePric
 import { getCartKey } from '@/lib/utils'
 import { useRutaSitio } from '@/lib/outlet/RutaSitioContext'
 import { BarraFiltrosProductos, SinResultadosFiltros, useFiltrosProductos } from './BarraFiltrosProductos'
-import { categoriasDisponibles, filtrarProductosPorCategorias, incluirSubcategorias, unirProductosDeCategoria } from '@/lib/products/filtrosProductos'
+import { categoriasDisponibles } from '@/lib/products/filtrosProductos'
+import { listaCarruselProductos } from '@/lib/products/seleccionListas'
 import { atributosCarrusel, leerOpcionesCarrusel } from '@/lib/carrusel/opcionesCarrusel'
 import { desplazar } from '@/lib/carrusel/desplazamiento'
 import { contadorCantidadActivo, separacionTarjetas } from '@/lib/website/tarjetaProducto'
@@ -53,23 +54,9 @@ export function ProductsCarousel({ content, primaryColor = '#3B82F6', data, orga
   const organizationSubdomain = organization?.subdomain || ''
   const branchId = (data?.branchId as number | null | undefined) ?? null
   const showBuyNow = organization?.website_settings?.show_buy_now_button !== false
-  const allProducts = (data?.products || []) as any[]
   const maxItems = content.max_items || 12
-  // Sin `include_subcategories` el filtro sigue siendo el id exacto (lo de hoy).
-  const filtered = filtrarProductosPorCategorias(
-    unirProductosDeCategoria(allProducts, data?.productosCategoria, content.selected_category_ids),
-    content.selected_category_ids,
-    data?.categories,
-    incluirSubcategorias(content.include_subcategories, 'products_carousel'),
-  )
-
-  // Ordenar
-  const sortOrder = content.sort_order || 'default'
-  const sorted = [...filtered]
-  if (sortOrder === 'price_asc') sorted.sort((a, b) => (getProductPrice(a) ?? 0) - (getProductPrice(b) ?? 0))
-  else if (sortOrder === 'price_desc') sorted.sort((a, b) => (getProductPrice(b) ?? 0) - (getProductPrice(a) ?? 0))
-  else if (sortOrder === 'name') sorted.sort((a, b) => (a.name || '').localeCompare(b.name || ''))
-  else if (sortOrder === 'sales') sorted.sort((a, b) => (b.sales_count || 0) - (a.sales_count || 0))
+  // Lista base y orden: lib/products/seleccionListas.ts (la misma regla que usa el servidor).
+  const sorted = listaCarruselProductos(data as never, content)
 
   // Filtros y buscador del visitante sobre los ya cargados; el límite va después.
   const filtros = useFiltrosProductos(sorted)

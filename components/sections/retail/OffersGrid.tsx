@@ -1,7 +1,7 @@
 'use client'
 import { urlPublicaStorage } from '@/lib/storage/urlPublica'
 
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useRef, useEffect } from 'react'
 import Link from '@/components/site/Enlace'
 import { ChevronLeft, ChevronRight, Flame } from 'lucide-react'
 import { useRouter } from 'next/navigation'
@@ -11,10 +11,10 @@ import { useRutaSitio } from '@/lib/outlet/RutaSitioContext'
 import { BuscadorProductos } from '@/components/sections/products/BarraFiltrosProductos'
 import { CarrilChips } from '@/components/site/carrusel/CarrilChips'
 import { clasesColumnasProductos, estiloChipFiltro } from '@/lib/website/presentacionTienda'
-import { coincideBusqueda, filtrarProductosPorCategorias, incluirSubcategorias } from '@/lib/products/filtrosProductos'
+import { categoriasDeOfertas, filtrarOfertas, type ResumenOfertas } from '@/lib/products/vistaOfertas'
 import { contadorCantidadActivo, separacionTarjetas } from '@/lib/website/tarjetaProducto'
 import { useEstiloTarjeta } from '@/components/site/TarjetaProductoContext'
-import { ordenInicialOfertas, ordenarListado, recorteListado, type OrdenOfertas } from '@/lib/products/limiteListado'
+import { ordenInicialOfertas, recorteListado, type OrdenOfertas } from '@/lib/products/limiteListado'
 import { listaDelInspector } from '@/lib/website/cascaronSeccion'
 import { SiLista } from '../ListRenderer'
 import { resolverPaginacion } from '@/lib/website/v2/paginacionCarrusel'
@@ -31,12 +31,6 @@ function getImageUrl(product: any): string | null {
   const path = image.storage_path || image.shared_images?.storage_path
   if (!path) return null
   return urlPublicaStorage(path, 'product-images', SUPABASE_URL)
-}
-
-function getDiscount(product: any): number {
-  const pp = product.product_prices?.[0]
-  if (!pp?.compare_price || !pp?.price) return 0
-  return Math.round((1 - Number(pp.price) / Number(pp.compare_price)) * 100)
 }
 
 interface OffersGridProps {
@@ -71,11 +65,12 @@ interface OffersGridProps {
   }
   primaryColor?: string
   organization?: { subdomain?: string; website_settings?: any }
-  data?: { offerProducts?: any[]; categories?: any[]; branchId?: number | null }
+  data?: { offerProducts?: any[]; categories?: any[]; branchId?: number | null; ofertasResumen?: Record<string, ResumenOfertas> }
   branchId?: number | null
+  sectionId?: string
 }
 
-export function OffersGrid({ content, primaryColor = '#3B82F6', organization, data, branchId }: OffersGridProps) {
+export function OffersGrid({ content, primaryColor = '#3B82F6', organization, data, branchId, sectionId }: OffersGridProps) {
   const { ruta } = useRutaSitio()
   const estiloSeccion = useEstiloTarjeta(content.product_card_style)
   const separacion = separacionTarjetas(estiloSeccion)
@@ -86,7 +81,32 @@ export function OffersGrid({ content, primaryColor = '#3B82F6', organization, da
   const router = useRouter()
   const showBuyNow = organization?.website_settings?.show_buy_now_button !== false
   const manualOffers = content.offers || []
-  const products = data?.offerProducts || []
+  // Portada publicada (lib/products/portadaPorSeccion.ts): el servidor manda solo las ofertas de
+  // la primera página y un resumen (cuántas hay y sus chips). Al primer clic en un chip, el orden,
+  // el buscador o la paginación se pide la lista completa una sola vez (/api/catalogo/ofertas) y
+  // desde ahí todo sigue en el navegador como siempre. Sin resumen (editor, vista previa,
+  // ?page=…): la lista completa llega con la página, como antes.
+  const resumen = sectionId ? data?.ofertasResumen?.[sectionId] : undefined
+  const [completas, setCompletas] = useState<any[] | null>(null)
+  const pedido = useRef<Promise<void> | null>(null)
+  const parcial = !!resumen && completas === null
+  const products = completas ?? data?.offerProducts ?? []
+  const totalOfertas = parcial ? resumen.total : products.length
+  const cargarCompletas = (): Promise<void> => {
+    if (!parcial) return Promise.resolve()
+    if (!pedido.current) {
+      pedido.current = fetch(ruta(`/api/catalogo/ofertas?recortar=${resumen.recortar ? 1 : 0}`))
+        .then((r) => (r.ok ? r.json() : null))
+        .then((j) => { if (j && Array.isArray(j.products)) setCompletas(j.products); else pedido.current = null })
+        .catch(() => { pedido.current = null })
+    }
+    return pedido.current
+  }
+  /** Cambios del visitante: con la lista parcial, primero la completa y luego el cambio. */
+  const conCompletas = (accion: () => void) => {
+    if (!parcial) { accion(); return }
+    void cargarCompletas().then(accion)
+  }
   const effectiveBranchId = branchId ?? data?.branchId ?? null
   const [addedToCart, setAddedToCart] = useState<Set<number>>(new Set())
   const [currentPage, setCurrentPage] = useState(1)
@@ -102,43 +122,38 @@ export function OffersGrid({ content, primaryColor = '#3B82F6', organization, da
   const showFilters = content.show_filters !== false
   const showSearch = content.show_search === true
 
-  const categories = useMemo(() => {
-    const catMap = new Map<number, string>()
-    products.forEach((p: any) => {
-      if (p.category_id && p.categories?.name) catMap.set(p.category_id, p.categories.name)
-    })
-    const allCats = Array.from(catMap.entries()).map(([id, name]) => ({ id, name }))
-    const selectedIds = content.selected_category_ids || []
-    if (selectedIds.length === 0) return allCats
-    return selectedIds
-      .map((id: number) => allCats.find((c) => c.id === id))
-      .filter(Boolean) as { id: number; name: string }[]
-  }, [products, content.selected_category_ids])
+  const categoriasCalculadas = useMemo(
+    () => categoriasDeOfertas(products, content.selected_category_ids),
+    [products, content.selected_category_ids],
+  )
+  const categories = parcial ? resumen.categorias : categoriasCalculadas
 
-  const filteredProducts = useMemo(() => {
-    // Sin `include_subcategories` el filtro sigue siendo el id exacto (lo de hoy).
-    const baseProducts = filtrarProductosPorCategorias(
-      products,
-      content.selected_category_ids,
-      data?.categories,
-      incluirSubcategorias(content.include_subcategories, 'offers'),
-    )
-    let result = selectedCategory ? baseProducts.filter((p: any) => p.category_id === selectedCategory) : [...baseProducts]
-    if (busqueda.trim()) result = result.filter((p: any) => coincideBusqueda(p, busqueda))
-    if (sortBy === 'discount') result.sort((a: any, b: any) => getDiscount(b) - getDiscount(a))
-    else result = ordenarListado(result, sortBy)
-    return result
-  }, [products, selectedCategory, sortBy, busqueda, content.selected_category_ids, content.include_subcategories, data?.categories])
+  // Sin `include_subcategories` el filtro sigue siendo el id exacto (lo de hoy).
+  const filteredProducts = useMemo(
+    () => filtrarOfertas(products, { selectedCategory, sortBy, busqueda }, content, data?.categories),
+    [products, selectedCategory, sortBy, busqueda, content.selected_category_ids, content.include_subcategories, data?.categories],
+  )
+  // Con la lista parcial, el filtro inicial da las primeras ofertas en el mismo orden; el total
+  // (contador «N ofertas», páginas) sale del resumen del servidor.
+  // Mientras llega la lista completa, lo que se escribe en el buscador filtra lo que ya hay.
+  const usaResumen = parcial && !busqueda.trim()
+  const nFiltradas = usaResumen ? resumen.n : filteredProducts.length
 
   const porPagina = paginacion.activo ? paginacion.porPagina : undefined
-  const sonda = recorteListado(filteredProducts.length, 1, content, porPagina)
+  const sonda = recorteListado(nFiltradas, 1, content, porPagina)
   const lista = usePaginaLista(paginacion.activo, sonda.paginas)
   const pagina = paginacion.activo ? lista.pagina : currentPage
-  const recorte = recorteListado(filteredProducts.length, pagina, content, porPagina)
+  const recorte = recorteListado(nFiltradas, pagina, content, porPagina)
+  // Si la vista pide más ofertas de las que trajo la página (p. ej. al volver atrás a ?page=3),
+  // se completa la lista; mientras llega se ve lo que ya hay.
+  const faltan = usaResumen && recorte.hasta > filteredProducts.length
+  useEffect(() => { if (faltan) void cargarCompletas() })
   const totalPages = recorte.paginas
   const acumulable = paginacion.activo && (paginacion.estilo === 'cargar_mas' || paginacion.estilo === 'infinito')
   const paginatedProducts = acumulable ? filteredProducts.slice(0, recorte.hasta) : filteredProducts.slice(recorte.desde, recorte.hasta)
   const resetPage = () => setCurrentPage(1)
+  // Al acercarse a los filtros o a la paginación ya se va pidiendo la lista completa.
+  const anticipar = parcial ? { onPointerOver: () => { void cargarCompletas() }, onFocus: () => { void cargarCompletas() }, onTouchStart: () => { void cargarCompletas() } } : {}
 
   const addToCart = (product: any) => {
     const price = Number(product.product_prices?.[0]?.price || 0)
@@ -194,14 +209,14 @@ export function OffersGrid({ content, primaryColor = '#3B82F6', organization, da
       )}
 
       {/* Productos con descuento automático */}
-      {products.length > 0 && (
+      {totalOfertas > 0 && (
         <>
           {/* Filtros */}
           {(showFilters || showSearch) && (
-          <div className="mb-6 space-y-3">
+          <div className="mb-6 space-y-3" {...anticipar}>
             {showSearch && (
               <div className="flex items-center gap-3">
-                <BuscadorProductos valor={busqueda} onChange={(v) => { setBusqueda(v); resetPage() }} placeholder="Buscar ofertas…" />
+                <BuscadorProductos valor={busqueda} onChange={(v) => { setBusqueda(v); conCompletas(resetPage) }} placeholder="Buscar ofertas…" />
                 {!showFilters && <span className="text-xs text-gray-400 ml-auto" aria-live="polite">{recorte.universo} ofertas</span>}
               </div>
             )}
@@ -216,7 +231,7 @@ export function OffersGrid({ content, primaryColor = '#3B82F6', organization, da
                   <button
                     type="button"
                     aria-pressed={!selectedCategory}
-                    onClick={() => { setSelectedCategory(null); resetPage() }}
+                    onClick={() => conCompletas(() => { setSelectedCategory(null); resetPage() })}
                     className={`flex-shrink-0 px-3 py-1.5 rounded-full text-xs sm:text-sm font-medium transition-all border ${estiloChipFiltro(!selectedCategory, primaryColor, content).className}`}
                     style={estiloChipFiltro(!selectedCategory, primaryColor, content).style}
                   >Todos</button>
@@ -229,7 +244,7 @@ export function OffersGrid({ content, primaryColor = '#3B82F6', organization, da
                     key={cat.id}
                     type="button"
                     aria-pressed={selectedCategory === cat.id}
-                    onClick={() => { setSelectedCategory(selectedCategory === cat.id ? null : cat.id); resetPage() }}
+                    onClick={() => conCompletas(() => { setSelectedCategory(selectedCategory === cat.id ? null : cat.id); resetPage() })}
                     className={`flex-shrink-0 px-3 py-1.5 rounded-full text-xs sm:text-sm font-medium transition-all border ${activo.className}`}
                     style={activo.style}
                   >{cat.name}</button>
@@ -241,7 +256,7 @@ export function OffersGrid({ content, primaryColor = '#3B82F6', organization, da
             <div className="flex items-center gap-2 flex-wrap">
               <select
                 value={sortBy}
-                onChange={(e) => { setOrdenVisitante(e.target.value as OrdenOfertas); resetPage() }}
+                onChange={(e) => { const v = e.target.value as OrdenOfertas; conCompletas(() => { setOrdenVisitante(v); resetPage() }) }}
                 className="px-3 py-1.5 rounded-full text-xs sm:text-sm border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-300 outline-none"
               >
                 <option value="sales">🔥 Más vendidos</option>
@@ -291,24 +306,25 @@ export function OffersGrid({ content, primaryColor = '#3B82F6', organization, da
             <div className="text-center text-gray-400 py-12 border-2 border-dashed dark:border-gray-700 rounded-lg">
               <p className="text-4xl mb-3">📦</p>
               <p>No hay ofertas con estos filtros</p>
-              <button onClick={() => { setSelectedCategory(null); setBusqueda(''); resetPage() }} className="mt-2 text-sm underline" style={{ color: primaryColor }}>Limpiar filtros</button>
+              <button onClick={() => conCompletas(() => { setSelectedCategory(null); setBusqueda(''); resetPage() })} className="mt-2 text-sm underline" style={{ color: primaryColor }}>Limpiar filtros</button>
             </div>
           )}
 
           {/* Paginación */}
           {!listaDelInspector(content) && totalPages > 1 && (
-            paginacion.activo ? (
-              <Paginacion pagina={lista.pagina} totalPaginas={totalPages} totalItems={recorte.universo} porPagina={paginacion.porPagina} resuelta={paginacion} color={primaryColor} pathname={lista.pathname} search={lista.search} onIr={lista.ir} />
+            <div className="contents" {...anticipar}>
+            {paginacion.activo ? (
+              <Paginacion pagina={lista.pagina} totalPaginas={totalPages} totalItems={recorte.universo} porPagina={paginacion.porPagina} resuelta={paginacion} color={primaryColor} pathname={lista.pathname} search={lista.search} onIr={(p) => conCompletas(() => lista.ir(p))} />
             ) : (
             <div className="flex items-center justify-center gap-1 mt-8">
-              <button onClick={() => setCurrentPage(p => Math.max(1, p - 1))} disabled={currentPage === 1} className="p-2 rounded-lg border border-gray-200 dark:border-gray-700 disabled:opacity-30 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors">
+              <button onClick={() => conCompletas(() => setCurrentPage(p => Math.max(1, p - 1)))} disabled={currentPage === 1} className="p-2 rounded-lg border border-gray-200 dark:border-gray-700 disabled:opacity-30 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors">
                 <ChevronLeft className="h-4 w-4" />
               </button>
               {Array.from({ length: totalPages }).map((_, i) => {
                 const page = i + 1
                 if (totalPages <= 7 || page === 1 || page === totalPages || Math.abs(page - currentPage) <= 1) {
                   return (
-                    <button key={page} onClick={() => setCurrentPage(page)} className={`min-w-[36px] h-9 rounded-lg text-sm font-medium transition-all ${currentPage === page ? 'text-white' : 'text-gray-600 dark:text-gray-300 border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800'}`} style={currentPage === page ? { backgroundColor: primaryColor } : {}}>
+                    <button key={page} onClick={() => conCompletas(() => setCurrentPage(page))} className={`min-w-[36px] h-9 rounded-lg text-sm font-medium transition-all ${currentPage === page ? 'text-white' : 'text-gray-600 dark:text-gray-300 border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800'}`} style={currentPage === page ? { backgroundColor: primaryColor } : {}}>
                       {page}
                     </button>
                   )
@@ -317,17 +333,18 @@ export function OffersGrid({ content, primaryColor = '#3B82F6', organization, da
                 if (page === totalPages - 1 && currentPage < totalPages - 2) return <span key="e-dots" className="px-1 text-gray-400">...</span>
                 return null
               })}
-              <button onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))} disabled={currentPage === totalPages} className="p-2 rounded-lg border border-gray-200 dark:border-gray-700 disabled:opacity-30 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors">
+              <button onClick={() => conCompletas(() => setCurrentPage(p => Math.min(totalPages, p + 1)))} disabled={currentPage === totalPages} className="p-2 rounded-lg border border-gray-200 dark:border-gray-700 disabled:opacity-30 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors">
                 <ChevronRight className="h-4 w-4" />
               </button>
             </div>
-            )
+            )}
+            </div>
           )}
         </>
       )}
 
       {/* Mensaje vacío solo si no hay ni manuales ni automáticas */}
-      {manualOffers.length === 0 && products.length === 0 && (
+      {manualOffers.length === 0 && totalOfertas === 0 && (
         <div className="text-center text-gray-400 py-12 border-2 border-dashed dark:border-gray-700 rounded-lg">
           <p className="text-4xl mb-3">🔥</p>
           <p>No hay ofertas activas en este momento</p>

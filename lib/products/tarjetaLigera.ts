@@ -101,8 +101,13 @@ const SECCIONES_CON_DESCRIPCION_COMPLETA = new Set(['menu_preview', 'menu_full',
  * cliente: `products`, `offerProducts`, `productosCategoria`, `bannerCategoryProducts` y
  * `listados[*].products`. El resto de `data` no se toca. Devuelve un objeto nuevo.
  */
+/** Si la portada recorta la descripción de las tarjetas (no hay secciones de carta que la abran). */
+export function recortaDescripcionPortada(tiposSeccion: readonly string[]): boolean {
+  return !tiposSeccion.some((t) => SECCIONES_CON_DESCRIPCION_COMPLETA.has(t))
+}
+
 export function aligerarDatosPortada<D extends Record<string, unknown>>(data: D, tiposSeccion: readonly string[]): D {
-  const recortarDescripcion = !tiposSeccion.some((t) => SECCIONES_CON_DESCRIPCION_COMPLETA.has(t))
+  const recortarDescripcion = recortaDescripcionPortada(tiposSeccion)
   const op = { recortarDescripcion }
   const out: Record<string, unknown> = { ...data }
   for (const clave of ['products', 'offerProducts', 'productosCategoria', 'bannerCategoryProducts']) {

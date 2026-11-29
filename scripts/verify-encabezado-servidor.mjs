@@ -122,7 +122,7 @@ check(!('barcode' in lig.products[0]) && !('barcode' in lig.offerProducts[0]) &&
 check(lig.menuProducts[0] === fila && lig.categories === datos.categories && datos.products[0] === fila, 'portada: la carta y lo demás no se tocan; el original queda igual')
 check(aligerarDatosPortada(datos, ['menu_preview']).products[0].description === fila.description, 'portada con la carta del restaurante: descripción entera (la hoja del plato la muestra)')
 const pagina = leer('app/[[...slug]]/page.tsx')
-check(/esVistaPrevia \|\| sitioVistaPreviaDe\(organization\.id\) !== null\s*\?\s*data\s*:\s*aligerarDatosPortada\(data, sectionTypes\)/.test(pagina) && /data=\{datosSecciones\}/.test(pagina), 'portada: la vista previa del editor sigue con filas completas')
+check(/esVistaPrevia \|\| sitioVistaPreviaDe\(organization\.id\) !== null\s*\?\s*data\s*:\s*sp\?\.page !== undefined\s*\?\s*aligerarDatosPortada\(data, sectionTypes\)\s*:\s*datosPorSeccion\(aligerarDatosPortada\(data, sectionTypes\)/.test(pagina) && /data=\{datosSecciones\}/.test(pagina), 'portada: la vista previa del editor sigue con filas completas')
 
 // ── 7. Peso ────────────────────────────────────────────────────────────────────────────────────
 {

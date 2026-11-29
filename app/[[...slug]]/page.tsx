@@ -1,6 +1,7 @@
 import { Metadata } from 'next'
 import { listadosDeSecciones } from '@/lib/products/listadosSeccion'
-import { aligerarDatosPortada } from '@/lib/products/tarjetaLigera'
+import { aligerarDatosPortada, recortaDescripcionPortada } from '@/lib/products/tarjetaLigera'
+import { datosPorSeccion } from '@/lib/products/portadaPorSeccion'
 import { notFound } from 'next/navigation'
 import { 
   getOrganizationProducts, 
@@ -569,9 +570,13 @@ export default async function CatchAllPage({ params, searchParams }: { params: P
     // Datos de hidratación de la portada: las listas de productos van a las secciones (componentes
     // cliente) solo con las columnas que pintan (lib/products/tarjetaLigera.ts). La vista previa del
     // editor (?preview=1 o el borrador firmado) sigue con las filas completas.
+    // Además, en la página publicada cada sección recibe solo los productos que pinta
+    // (lib/products/portadaPorSeccion.ts). Con ?page= en la URL va todo, como antes.
     const datosSecciones = esVistaPrevia || sitioVistaPreviaDe(organization.id) !== null
       ? data
-      : aligerarDatosPortada(data, sectionTypes)
+      : sp?.page !== undefined
+        ? aligerarDatosPortada(data, sectionTypes)
+        : datosPorSeccion(aligerarDatosPortada(data, sectionTypes), page.website_page_sections, { recortarDescripcion: recortaDescripcionPortada(sectionTypes) })
 
     return (
       <OrganizationLayout organization={organization} template={template} primaryColor={primaryColor} headerNav={headerNav} headerNavTree={headerNavTree} menuCategories={menuCategories} megaMenuItems={megaMenuItems ?? undefined} footerNav={footerNav} footerNavTree={footerNavTree} menus={footerMenus ?? []} metaPixelId={metaPixelId} googleAdsConfig={googleAdsConfig} taxSettings={taxSettings} frozenReason={frozenReason} effectiveSettings={settings} outlet={outlet} branchId={branchId} showCurrencyCode={showCurrencyCode} currencyPosition={currencyPosition} modoMesa={modoMesa} pasosMesa={pasosMesa}>
