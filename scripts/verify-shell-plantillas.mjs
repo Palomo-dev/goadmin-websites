@@ -355,7 +355,8 @@ try {
       for (const extra of [{}, { header_cta_text: 'Comprar', header_cta_url: '/productos' }]) {
         const ajustes = { ...BASE_AJUSTES, header_style, ...extra }
         const nombre = `encabezado ${header_style}${tema ? ' con tema' : ''} ${JSON.stringify(extra)}`
-        const hoy = pintar(`${nombre} (base)`, encabezado(B, ajustes, tema))
+        // Base anterior o posterior al 2026-11-28: las dos se comparan por su variante de computador.
+        const hoy = soloEscritorio(pintar(`${nombre} (base)`, encabezado(B, ajustes, tema)))
         const completo = pintar(nombre, encabezado(R, ajustes, tema))
         check(completo.includes('data-hdr-variante="movil"'), `${nombre}: el HTML del servidor trae también el encabezado del celular`)
         const ahora = soloEscritorio(completo)

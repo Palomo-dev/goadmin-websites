@@ -1,5 +1,28 @@
 /** @type {import('next').NextConfig} */
+// Caché de la portada publicada en el CDN de Vercel (aprobado por Juan el 28-nov-2026): 30 s fresca
+// + 30 s sirviendo la copia mientras se renueva por detrás = cada tienda ve sus cambios en 60 s como
+// mucho. `Vercel-CDN-Cache-Control` manda sobre el `Cache-Control: private, no-store` que pone Next
+// a la página dinámica, solo para el CDN de Vercel (el navegador no lo ve ni guarda nada).
+// La llave del CDN es método + host + URL completa (con la consulta) + despliegue: cada tienda y
+// cada sede por dominio tiene su copia. Las cookies no entran en la llave, por eso solo `/`: la
+// portada no lee la sesión ni cookies (las rutas con cliente —favoritos de la carta, cuenta,
+// checkout— no se tocan). Respuestas con `Set-Cookie` (refresco de sesión) el CDN no las guarda.
+// NO se cachean: `?preview=1` (lienzo y edición en vivo del ERP), /vista-previa/* (borrador; además
+// el middleware le pone `private, no-store`) ni ninguna otra ruta.
+// `stale-if-error`: si la base se satura (incidente del 504), se sirve la última portada buena
+// hasta 5 min en lugar de un error.
+const CACHE_PORTADA = 'max-age=30, stale-while-revalidate=30, stale-if-error=300'
+
 const nextConfig = {
+  async headers() {
+    return [
+      {
+        source: '/',
+        missing: [{ type: 'query', key: 'preview' }],
+        headers: [{ key: 'Vercel-CDN-Cache-Control', value: CACHE_PORTADA }],
+      },
+    ]
+  },
   experimental: {
     // Íconos del catálogo nuevo (app/api/iconos/[peso]/[nombre]): la ruta lee los SVG de
     // @phosphor-icons/core con fs, así que hay que decirle a Vercel que los lleve en la función.
