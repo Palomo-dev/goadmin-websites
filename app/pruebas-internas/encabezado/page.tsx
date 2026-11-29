@@ -20,6 +20,7 @@
  * - `iconos=Smartphone,laptop,…`: íconos de las categorías raíz, en orden (opcional).
  * - `sinAjustesCategorias=1`: sin `search_popular` y con show_categories_in_header y
  *   footer_show_categories en false (las búsquedas populares salen de las categorías igual).
+ * - `bp`: mobile_breakpoint (640 | 768 | 1024), opcional (scripts/pruebas/encabezado-servidor.mjs).
  *
  * Las categorías llegan como en la tienda publicada: `menuCategories` según los ajustes de
  * mostrarlas (categoriasVisibles, como getOrgContext) y `categoriasBusqueda` siempre todas
@@ -141,6 +142,8 @@ export default function PaginaPruebaEncabezado({ searchParams }: { searchParams:
   const menu = uno(searchParams.menu)
   if (scroll && !['normal', 'ocultar_al_bajar', 'encoger', 'ocultar_y_encoger'].includes(scroll)) notFound()
   if (menu && !(ESTILOS_MENU as readonly string[]).includes(menu)) notFound()
+  const bp = uno(searchParams.bp)
+  if (bp && !['640', '768', '1024'].includes(bp)) notFound()
   if (header && !(HEADERS as readonly string[]).includes(header)) notFound()
   if (search && !(BUSCADORES as readonly string[]).includes(search)) notFound()
   if (msearch && !(BUSCADORES as readonly string[]).includes(msearch)) notFound()
@@ -156,6 +159,7 @@ export default function PaginaPruebaEncabezado({ searchParams }: { searchParams:
   if (msearch) ajustes.mobile_search_style = msearch
   if (scroll) ajustes.header_scroll = scroll
   if (menu) ajustes.mobile_menu_style = menu
+  if (bp) ajustes.mobile_breakpoint = Number(bp)
   if (uno(searchParams.sinAjustesCategorias) === '1') {
     delete ajustes.search_popular
     ajustes.show_categories_in_header = false

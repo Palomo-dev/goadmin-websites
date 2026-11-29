@@ -201,7 +201,8 @@ check(!/[^(]\[data-capa-encabezado\] [^{]*\{/.test(css.replace(/:where\(\[data-c
 
 // ─── 6. El «Menú» del menú inferior ─────────────────────────────────────────────────────────────
 const menuInferior = leer('components/site/MenuInferior.tsx')
-check(/else if \(!pedirAbrirMenuMovil\(\)\) document\.querySelector<HTMLButtonElement>\('header button\[aria-label="Abrir menú"\]'\)\?\.click\(\)/.test(menuInferior),
+// El botón es el del encabezado VISIBLE (el HTML trae las dos variantes; lib/website/encabezadoVisible).
+check(/else if \(!pedirAbrirMenuMovil\(\)\) botonMenuVisible\(\)\?\.click\(\)/.test(menuInferior),
   'MenuInferior: «Menú» pide abrir por evento y solo sin oyente toca el botón del encabezado')
 
 if (problemas.length) {

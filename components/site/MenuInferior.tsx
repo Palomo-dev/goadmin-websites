@@ -33,6 +33,7 @@
  * del menú del avatar; en «Acciones» dice «Ingresar» o «Mi cuenta». Misma fuente que la cabecera
  * (`useAvatarCuenta`). Sin sesión, lo de hoy.
  */
+import { botonMenuVisible } from '@/lib/website/encabezadoVisible'
 import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react'
 import Link from '@/components/site/Enlace'
 import { usePathname } from 'next/navigation'
@@ -227,7 +228,7 @@ export function MenuInferior({ menu, destinos, organization, primaryColor, navTr
     else if (d.evento === 'favorites') abrirPanelFavoritos()
     // «Menú»: el encabezado lo abre por evento (aunque su botón esté oculto o no exista). Una
     // plantilla sin oyente sigue con lo de antes: tocar su botón «Abrir menú».
-    else if (!pedirAbrirMenuMovil()) document.querySelector<HTMLButtonElement>('header button[aria-label="Abrir menú"]')?.click()
+    else if (!pedirAbrirMenuMovil()) botonMenuVisible()?.click()
   }
   const href = (d: DestinoBoton) => (d.tipo === 'ruta' ? ruta(d.href) : d.tipo === 'externo' ? d.href : '')
   const cuentaDe = (b: BotonMenu) =>

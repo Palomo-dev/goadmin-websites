@@ -54,10 +54,19 @@ export function CurrencySelector({ primaryColor, icon: Icon = Globe, compactClas
     }
   }, [])
 
-  // Mostrar siempre si hay monedas disponibles, incluso si solo hay 1
-  if (loading) return null
-  if (availableCurrencies.length === 0) return null
+  // Mostrar siempre si hay monedas disponibles, incluso si solo hay 1. Mientras llega la lista
+  // (/api/currency, en el navegador) el selector ocupa ya su sitio, invisible: antes devolvía null y
+  // al llegar empujaba los íconos de la cabecera. Caja normal (no `contents`): así recibe el mismo
+  // margen de `space-x-*` que tendrá el selector.
+  if (!loading && availableCurrencies.length === 0) return null
+  const nodo = pintar()
+  return loading ? (
+    <div className="invisible" aria-hidden="true" data-moneda-reservada="">
+      {nodo}
+    </div>
+  ) : nodo
 
+  function pintar() {
   // Monedas que ve el cliente: todas (hoy) o las marcadas en el editor, con la base primero.
   const lista = opciones?.visibles ? monedasVisibles(availableCurrencies, opciones.visibles, baseCurrency) : ordenarMonedas(availableCurrencies, baseCurrency)
   const elegir = (code: string) => {
@@ -138,6 +147,7 @@ export function CurrencySelector({ primaryColor, icon: Icon = Globe, compactClas
       {open && <MenuMonedasHoy lista={lista} actual={currency} onElegir={elegir} compacto={hasCompact} />}
     </div>
   )
+  }
 }
 
 /**

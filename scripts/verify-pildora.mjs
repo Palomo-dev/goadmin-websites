@@ -323,7 +323,12 @@ for (const vista of ['drawer', 'fullscreen', 'hoja', 'tabs']) {
   check(conVars.includes('--pildora-vidrio:0.3') && conVars.includes('data-pildora-estilo="contorno"'), `${vista}: la píldora del celular lee las mismas claves`)
 }
 const enc = pintar('SiteHeader pill', VISTAS.encabezado(R, { ...PILL }))
-check(enc.includes('data-encabezado-pildora') && !enc.includes('data-pildora-movil'), 'SiteHeader en el computador (SSR): la píldora de escritorio')
+// El servidor pinta las dos variantes (el CSS del punto de corte elige): la de computador trae la
+// píldora de escritorio y la de celular su píldora (antes el celular solo llegaba al hidratar).
+const encEscritorio = enc.slice(enc.indexOf('<div data-hdr-bp="escritorio"'), enc.indexOf('<div data-hdr-bp="movil"'))
+const encMovil = enc.slice(enc.indexOf('<div data-hdr-bp="movil"'))
+check(encEscritorio.includes('data-encabezado-pildora') && !encEscritorio.includes('data-pildora-movil'), 'SiteHeader en el computador (SSR): la píldora de escritorio')
+check(encMovil.includes('data-pildora-movil') && !encMovil.includes('data-encabezado-pildora'), 'SiteHeader en el celular (SSR): la píldora del celular ya en el HTML')
 // Menú inferior flotante.
 const hf = (style) => pintar(`flotante ${JSON.stringify(style)}`, menu(R, MENU('floating', { labels: 'always', ...style })))
 const f0 = hf({})

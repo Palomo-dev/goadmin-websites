@@ -322,6 +322,33 @@ try {
     }
   }
 
+  // Desde el 2026-11-28 SiteHeader pinta en el servidor las DOS variantes (computador y celular) y el
+  // CSS del punto de corte elige; BASE_REF pintaba solo la de computador. «Lo de hoy» se compara con
+  // la variante de computador sin sus envolturas (y sin el <style>/<script> del punto de corte).
+  const rangoDiv = (html, marca) => {
+    const i = html.indexOf(marca)
+    if (i < 0) return null
+    const finApertura = html.indexOf('>', i) + 1
+    let prof = 1
+    const re = /<div[\s>]|<\/div>/g
+    re.lastIndex = finApertura
+    let m
+    while ((m = re.exec(html))) {
+      prof += m[0] === '</div>' ? -1 : 1
+      if (prof === 0) return { i, finApertura, cierre: m.index, fin: m.index + 6 }
+    }
+    return null
+  }
+  const soloEscritorio = (html) => {
+    if (!html.includes('data-hdr-variante="escritorio"')) return html
+    let r = html.replace(/<script>[^]*?--header-h[^]*?<\/script>/, '').replace(/<style>[^<]*data-hdr-variante[^<]*<\/style>/, '')
+    const movil = rangoDiv(r, '<div data-hdr-bp="movil" data-hdr-variante="movil"')
+    if (movil) r = r.slice(0, movil.i) + r.slice(movil.fin)
+    const esc = rangoDiv(r, '<div data-hdr-bp="escritorio" data-hdr-variante="escritorio"')
+    if (esc) r = r.slice(0, esc.i) + r.slice(esc.finApertura, esc.cierre) + r.slice(esc.fin)
+    return r
+  }
+
   const COMPOSICIONES_ENCABEZADO = ['default', 'centered', 'split', 'minimal', 'mega', 'transparent']
   for (const tema of [false, true]) {
     for (const header_style of COMPOSICIONES_ENCABEZADO) {
@@ -329,11 +356,13 @@ try {
         const ajustes = { ...BASE_AJUSTES, header_style, ...extra }
         const nombre = `encabezado ${header_style}${tema ? ' con tema' : ''} ${JSON.stringify(extra)}`
         const hoy = pintar(`${nombre} (base)`, encabezado(B, ajustes, tema))
-        const ahora = pintar(nombre, encabezado(R, ajustes, tema))
+        const completo = pintar(nombre, encabezado(R, ajustes, tema))
+        check(completo.includes('data-hdr-variante="movil"'), `${nombre}: el HTML del servidor trae también el encabezado del celular`)
+        const ahora = soloEscritorio(completo)
         check(hoy.length > 0 && hoy === ahora, `${nombre}: el HTML cambió sin opciones nuevas`)
         // header_cta_shape: desde el contrato del 2026-11-07 su default es `null` (el botón de hoy) y
         // `pill` es la píldora de verdad (radio total): el default explícito es `null`.
-        const conDefaults = pintar(nombre, encabezado(R, { ...ajustes, header_cta_shape: null, buttons_uppercase_active: false }, tema))
+        const conDefaults = soloEscritorio(pintar(nombre, encabezado(R, { ...ajustes, header_cta_shape: null, buttons_uppercase_active: false }, tema)))
         check(conDefaults === hoy, `${nombre}: los defaults explícitos cambian el HTML`)
       }
     }

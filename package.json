@@ -18,6 +18,7 @@
     "verify:galeria-scroll": "node --experimental-strip-types --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/verify-galeria-scroll.mjs",
     "verify:numero-pedido": "node --experimental-strip-types --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/verify-numero-pedido.mjs",
     "verify:redireccion-principal": "node --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/verify-redireccion-principal.mjs",
+    "verify:encabezado-servidor": "node --experimental-strip-types --import ./scripts/resolver-ts.mjs --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/verify-encabezado-servidor.mjs",
     "verify:middleware-tiempos": "node --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/verify-middleware-tiempos.mjs",
     "verify:pasarelas-bold-mp": "node --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/verify-pasarelas-bold-mp.mjs",
     "verify:uso-pasarela": "node --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/verify-uso-pasarela.mjs",
@@ -132,7 +133,8 @@
     "verify:checkout-v2": "node --experimental-strip-types --import ./scripts/resolver-ts.mjs --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/verify-checkout-v2.mjs",
     "pruebas:matriz-buscador": "node scripts/pruebas/matriz-buscador.mjs",
     "pruebas:franja-movimiento": "node scripts/pruebas/franja-movimiento.mjs",
-    "pruebas:busquedas-populares": "node scripts/pruebas/busquedas-populares.mjs"
+    "pruebas:busquedas-populares": "node scripts/pruebas/busquedas-populares.mjs",
+    "pruebas:encabezado-servidor": "node scripts/pruebas/encabezado-servidor.mjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.9.1",

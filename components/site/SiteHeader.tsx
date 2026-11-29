@@ -1,7 +1,8 @@
 'use client'
 
 import { leerMenuInferior } from '@/lib/website/menuInferior'
-import { cssBreakpointHeader } from '@/lib/website/breakpointHeader'
+import { cssVariantesEncabezado, SCRIPT_ALTO_ENCABEZADO } from '@/lib/website/breakpointHeader'
+import { botonMenuVisible, encabezadoVisible } from '@/lib/website/encabezadoVisible'
 import { useState, useEffect, type ReactNode } from 'react'
 import Link from '@/components/site/Enlace'
 import Image from 'next/image'
@@ -414,15 +415,23 @@ export default function SiteHeader({
   const mobileMenuStyle = settings?.mobile_menu_style || 'drawer'
   // Sin valor guardado, 768 como siempre. 640/1024 se aplican con cssBreakpointHeader.
   const mobileBreakpoint = settings?.mobile_breakpoint ?? 768
+  // El ancho real solo se conoce tras hidratar: aquí ya NO decide qué se pinta (las dos variantes
+  // salen del servidor y el CSS muestra una u otra). Solo lo usa «Al bajar» del celular de plantilla.
   const isMobile = useMobileHeader(mobileBreakpoint)
+  const presentacionMovil = leerPresentacionMovil(settings)
   // «Al bajar» es una sola opción para computador y celular. Un `layout.hide_on_scroll` guardado
   // en el celular (encabezado de plantilla) se sigue respetando ahí.
-  const ocultarMovilPropio = isMobile && !leerPresentacionMovil(settings)?.usarHeaderNuevo && leerPresentacionMovil(settings)?.layout?.hideOnScroll === true
+  const ocultarMovilCandidato = !presentacionMovil?.usarHeaderNuevo && presentacionMovil?.layout?.hideOnScroll === true
+  const ocultarMovilPropio = isMobile && ocultarMovilCandidato
   // Menú de escritorio que no cabe: se desliza (solo entonces). Sin desborde, nada cambia.
   useMenuDeslizable()
+  const scrollGuardado = extra?.header_scroll
   const scroll = useScrollEncabezado(
-    extra?.header_sticky === false ? null : ocultarMovilPropio && (!extra?.header_scroll || extra.header_scroll === 'normal') ? 'ocultar_al_bajar' : extra?.header_scroll,
+    extra?.header_sticky === false ? null : ocultarMovilPropio && (!scrollGuardado || scrollGuardado === 'normal') ? 'ocultar_al_bajar' : scrollGuardado,
   )
+  // El envoltorio de «Al bajar» va desde el servidor también cuando solo el celular lo pide: así el
+  // árbol no cambia de forma al hidratar (antes se volvía a montar todo el encabezado).
+  const envolverScrollActivo = scroll.activo || (extra?.header_sticky !== false && ocultarMovilCandidato && (!scrollGuardado || scrollGuardado === 'normal'))
   // Capa hermana del envoltorio que se mueve (CapaFijaEncabezado): ahí va la barra inferior.
   const [capaFija, setCapaFija] = useState<HTMLDivElement | null>(null)
   // Capa de los desplegables pegados a un campo (sugerencias del buscador, panel de la lupa): justo
@@ -453,19 +462,30 @@ export default function SiteHeader({
   // encabezados normales, igual que las opciones de Encabezado.
   // Apariencia del buscador (search_appearance) para el campo que abre la lupa, ya del dispositivo.
   // Sin subclaves guardadas el proveedor devuelve la variante tal cual.
-  const varianteBase = (
-    <ProveedorAparienciaBuscador settings={settings} dispositivo={isMobile ? 'celular' : 'computador'}>
-      {elegirVariante()}
-    </ProveedorAparienciaBuscador>
-  )
-  const cssBp = cssBreakpointHeader(mobileBreakpoint, isMobile ? 'movil' : 'escritorio')
-  const variante = cssBp ? (
-    <div data-hdr-bp={isMobile ? 'movil' : 'escritorio'} style={{ display: 'contents' }}>
-      <EstiloEnLinea css={cssBp} />
-      {varianteBase}
-    </div>
-  ) : (
-    varianteBase
+  //
+  // Las DOS variantes (computador y celular) salen del servidor con la configuración real; el CSS
+  // del punto de corte guardado (mobile_breakpoint) muestra una y oculta la otra, sin JavaScript.
+  // Antes se elegía con `isMobile`, que en el servidor siempre es false: el HTML traía solo la de
+  // computador (oculta en el celular) y el encabezado del celular aparecía al hidratar, 2 a 6 s
+  // después, empujando la página. Lo interactivo (cajón, hoja, pantalla completa, pestañas, buscador
+  // abierto) sigue montándose solo al abrirse.
+  const variante = (
+    <>
+      <EstiloEnLinea css={cssVariantesEncabezado(mobileBreakpoint)} />
+      <div data-hdr-bp="escritorio" data-hdr-variante="escritorio">
+        <ProveedorAparienciaBuscador settings={settings} dispositivo="computador">
+          {varianteEscritorio()}
+        </ProveedorAparienciaBuscador>
+      </div>
+      <div data-hdr-bp="movil" data-hdr-variante="movil">
+        <ProveedorAparienciaBuscador settings={settings} dispositivo="celular">
+          {varianteCelular()}
+        </ProveedorAparienciaBuscador>
+      </div>
+      {/* Alto del encabezado visible (--header-h) antes del primer pintado: el HTML ya trae el
+          encabezado, así que se mide aquí mismo y no queda el respaldo de 72 px hasta hidratar. */}
+      <script dangerouslySetInnerHTML={{ __html: SCRIPT_ALTO_ENCABEZADO }} />
+    </>
   )
   // Hotel: barra de reserva con fechas bajo el encabezado (header_booking_bar). Sin la opción,
   // la variante sola, como siempre. Sin scroll nuevo, el árbol es el de hoy.
@@ -486,7 +506,7 @@ export default function SiteHeader({
    */
   function envolverScroll(contenido: ReactNode) {
     const capaDeDesplegables = <div ref={setCapaDesplegables} className="contents" data-capa-desplegables-encabezado="" />
-    if (!scroll.activo) {
+    if (!envolverScrollActivo) {
       return (
         <>
           {contenido}
@@ -520,10 +540,8 @@ export default function SiteHeader({
     }
   }
 
-  function elegirVariante() {
-  // Siempre usar el sistema de variantes nuevo (unifica el look en todas las páginas)
-  if (isMobile) {
-    const presentacion = leerPresentacionMovil(settings)
+  function varianteCelular() {
+    const presentacion = presentacionMovil
     if (presentacion?.usarHeaderNuevo) {
       return <HeaderMovilConfigurable {...variantProps} presentacion={presentacion} />
     }
@@ -542,6 +560,7 @@ export default function SiteHeader({
     return legado
   }
 
+  function varianteEscritorio() {
   // Renderizar variante desktop según header_style
   switch (headerStyle) {
     case 'centered':
@@ -586,8 +605,7 @@ function BarraSobreLegado({
       primaryColor={primaryColor}
       unidades={unidades}
       onMenu={() => {
-        const boton = document.querySelector<HTMLButtonElement>('header button[aria-label="Abrir menú"]')
-        boton?.click()
+        botonMenuVisible()?.click()
       }}
       // El mismo panel del buscador del encabezado; antes buscaba un botón del encabezado por
       // aria-label y, sin ese botón (buscador en barra u oculto), no hacía nada.
@@ -619,7 +637,7 @@ function useCategoriaActiva(hrefs: string[] | null) {
     // Activa = la última categoría cuyo inicio ya pasó por debajo del encabezado fijo (en el orden
     // de la carta). Antes de la primera, ninguna.
     const calcular = () => {
-      const borde = (document.querySelector('header')?.getBoundingClientRect().bottom ?? 0) + 24
+      const borde = (encabezadoVisible()?.getBoundingClientRect().bottom ?? 0) + 24
       let activa = ''
       for (const o of objetivos) if (o.el.getBoundingClientRect().top <= borde) activa = o.slug
       if (activa === actual) return

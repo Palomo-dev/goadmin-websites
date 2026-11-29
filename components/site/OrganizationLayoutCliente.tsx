@@ -1,5 +1,6 @@
 'use client'
 
+import { encabezadosDelSitio } from '@/lib/website/encabezadoVisible'
 import { leerMenuInferior, paginaMenu } from '@/lib/website/menuInferior'
 import { MenuInferior } from './MenuInferior'
 import { CoordinadorMenuInferior } from './menuInferior/CoordinadorMenuInferior'
@@ -307,15 +308,19 @@ export function OrganizationLayoutCliente({
     if (frozenReason) return
     const root = rootRef.current
     if (!root) return
-    const header = root.querySelector('header')
-    if (!header) return
+    // Las dos variantes del encabezado (computador y celular) están en el HTML: se mide la que se
+    // ve. Al cruzar el punto de corte la otra pasa de 0 a su alto y el observador lo nota.
+    const headers = encabezadosDelSitio(root)
+    if (headers.length === 0) return
     const updateHeaderH = () => {
+      const header = headers.find((h) => h.getClientRects().length > 0)
+      if (!header) return
       const h = header.getBoundingClientRect().height
       root.style.setProperty('--header-h', `${h}px`)
     }
     updateHeaderH()
     const observer = new ResizeObserver(updateHeaderH)
-    observer.observe(header)
+    for (const h of headers) observer.observe(h)
     return () => observer.disconnect()
   }, [frozenReason])
   // Transparente encima del hero al inicio; con fondo al bajar, para no tapar el resto.

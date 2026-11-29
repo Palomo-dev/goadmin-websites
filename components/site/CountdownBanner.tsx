@@ -103,17 +103,24 @@ export function CountdownBanner({ config, primaryColor, variant = 'banner', clas
     // eslint-disable-next-line react-hooks/exhaustive-deps -- la config relevante ya está en objetivoInicial
   }, [objetivoInicial])
 
-  if (!mounted || !config.countdown_enabled || timeLeft.expired) return null
+  if (!config.countdown_enabled) return null
+  // Antes de montar (HTML del servidor y primer render del navegador) el tiempo exacto no se
+  // conoce sin descuadrar la hidratación, pero sí si el contador sigue vigente: entonces la barra
+  // ya ocupa su sitio con el título y «--» en los dígitos (o invisible con estilo propio), y al
+  // montar solo cambian los números. Antes devolvía null y al montar empujaba la página.
+  const reservando = !mounted
+  if (reservando ? !objetivoInicial || objetivoInicial.getTime() <= Date.now() : timeLeft.expired) return null
 
   const title = config.countdown_title || '¡Oferta por tiempo limitado!'
-  const pad = (n: number) => String(n).padStart(2, '0')
+  const pad = (n: number) => (reservando ? '--' : String(n).padStart(2, '0'))
 
   // Estilo personalizado: una sola configuración para todas las ubicaciones; cambia solo la forma.
   const estilo = leerEstiloContador(config.countdown_style)
   if (estilo) {
     const forma = variant === 'banner' ? 'barra' : variant === 'full' ? 'grande' : variant === 'compact' ? 'compacto' : 'tarjeta'
     const segundos = timeLeft.hours * 3600 + timeLeft.minutes * 60 + timeLeft.seconds
-    return <ContadorConEstilo estilo={estilo} primaryColor={primaryColor} titulo={title} segundos={segundos} forma={forma} className={className} />
+    const contador = <ContadorConEstilo estilo={estilo} primaryColor={primaryColor} titulo={title} segundos={segundos} forma={forma} className={className} />
+    return reservando ? <div className="invisible" aria-hidden="true" data-contador-reservado="">{contador}</div> : contador
   }
 
   // Variante full (sección de página grande y llamativa)

@@ -1,12 +1,13 @@
 'use client'
 
-import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import Link from '@/components/site/Enlace'
 import { usePathname } from 'next/navigation'
 import { Heart, Home, LayoutGrid, Link2, MessageCircle, Search, ShoppingBag, ShoppingCart, Tag, User, type LucideIcon } from 'lucide-react'
 import type { BarraApp, ItemBarra } from '@/lib/website/menuMovil'
 import { contarUnidadesCarrito } from '@/lib/cart'
 import { FueraDelEncabezado } from '../CapaFijaEncabezado'
+import { ALTO_BARRA_APP, ALTO_BARRA_APP_FLOTANTE } from '@/lib/website/breakpointHeader'
 
 const ICONO: Record<string, typeof Home> = {
   home: Home,
@@ -44,11 +45,26 @@ export function MobileBottomNav({
   onCart?: () => void
 }) {
   const pathname = usePathname() || '/'
-  const alto = barra.float ? '5.75rem' : '4.25rem'
+  const alto = barra.float ? ALTO_BARRA_APP_FLOTANTE : ALTO_BARRA_APP
+  const navRef = useRef<HTMLElement>(null)
+  // La barra sale del servidor dentro de la variante de celular del encabezado; desde el punto de
+  // corte esa variante está oculta (CSS) y la barra no ocupa nada: solo entonces no se reserva alto
+  // ni se sube el chat. El hueco del primer pintado lo pone el CSS (cssVariantesEncabezado).
   useEffect(() => {
-    document.body.classList.add('con-barra-app')
-    document.body.style.setProperty('--barra-app-h', alto)
+    const aplicar = () => {
+      const visible = !!navRef.current && navRef.current.getClientRects().length > 0
+      if (visible) {
+        document.body.classList.add('con-barra-app')
+        document.body.style.setProperty('--barra-app-h', alto)
+      } else {
+        document.body.classList.remove('con-barra-app')
+        document.body.style.removeProperty('--barra-app-h')
+      }
+    }
+    aplicar()
+    window.addEventListener('resize', aplicar)
     return () => {
+      window.removeEventListener('resize', aplicar)
       document.body.classList.remove('con-barra-app')
       document.body.style.removeProperty('--barra-app-h')
     }
@@ -62,8 +78,10 @@ export function MobileBottomNav({
   return (
     <FueraDelEncabezado>
     <nav
+      ref={navRef}
       aria-label="Barra de la tienda"
       data-barra-app=""
+      data-flotante={barra.float ? '' : undefined}
       className={`fixed z-40 lg:hidden ${barra.float ? 'inset-x-3 bottom-3 rounded-2xl' : 'inset-x-0 bottom-0'}`}
       style={{
         backgroundColor: fondo,

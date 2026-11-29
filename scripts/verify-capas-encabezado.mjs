@@ -63,7 +63,8 @@ check(/<div ref=\{setCapaDesplegables\} className="contents" data-capa-desplegab
 {
   const i = siteHeader.indexOf('function envolverScroll(')
   const cuerpo = i >= 0 ? siteHeader.slice(i, siteHeader.indexOf('\n  }\n', i)) : ''
-  check(/if \(!scroll\.activo\) \{\s*return \(\s*<>\s*\{contenido\}\s*\{capaDeDesplegables\}\s*<\/>/.test(cuerpo), 'SiteHeader: sin «Al bajar», la capa va justo después del encabezado')
+  // `envolverScrollActivo`: scroll.activo o el envoltorio que ya trae el HTML (no cambia al hidratar).
+  check(/if \(!envolverScrollActivo\) \{\s*return \(\s*<>\s*\{contenido\}\s*\{capaDeDesplegables\}\s*<\/>/.test(cuerpo), 'SiteHeader: sin «Al bajar», la capa va justo después del encabezado')
   const envoltorio = cuerpo.indexOf("'sticky top-0 z-40'")
   const capa = cuerpo.indexOf('{capaDeDesplegables}', envoltorio)
   const fija = cuerpo.indexOf('data-capa-fija-encabezado', envoltorio)

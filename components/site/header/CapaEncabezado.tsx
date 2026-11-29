@@ -33,6 +33,7 @@
  */
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
+import { puntoDeCorteVisible } from '@/lib/website/encabezadoVisible'
 import { ProveedorCapaDesplegables } from './PanelFlotanteEncabezado'
 
 /** Evento con el que el menú inferior pide abrir el menú del encabezado, sin buscar su botón. */
@@ -212,7 +213,7 @@ export function CapaEncabezado({
 
   if (!cliente || !(abierta || persistente) || typeof document === 'undefined') return null
   const destino = document.querySelector<HTMLElement>('[data-raiz-sitio]') ?? document.body
-  const puntoDeCorte = document.querySelector('[data-hdr-bp]')?.getAttribute('data-hdr-bp') ?? undefined
+  const puntoDeCorte = puntoDeCorteVisible()
   return createPortal(
     <div
       ref={fijarCapa}

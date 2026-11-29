@@ -1,5 +1,6 @@
 import { Metadata } from 'next'
 import { listadosDeSecciones } from '@/lib/products/listadosSeccion'
+import { aligerarDatosPortada } from '@/lib/products/tarjetaLigera'
 import { notFound } from 'next/navigation'
 import { 
   getOrganizationProducts, 
@@ -565,6 +566,13 @@ export default async function CatchAllPage({ params, searchParams }: { params: P
       ? { inicial: resolverPaso(sp?.paso, disponiblesMesa.pasos), pasos: disponiblesMesa.pasos, mesero: disponiblesMesa.mesero }
       : null
 
+    // Datos de hidratación de la portada: las listas de productos van a las secciones (componentes
+    // cliente) solo con las columnas que pintan (lib/products/tarjetaLigera.ts). La vista previa del
+    // editor (?preview=1 o el borrador firmado) sigue con las filas completas.
+    const datosSecciones = esVistaPrevia || sitioVistaPreviaDe(organization.id) !== null
+      ? data
+      : aligerarDatosPortada(data, sectionTypes)
+
     return (
       <OrganizationLayout organization={organization} template={template} primaryColor={primaryColor} headerNav={headerNav} headerNavTree={headerNavTree} menuCategories={menuCategories} megaMenuItems={megaMenuItems ?? undefined} footerNav={footerNav} footerNavTree={footerNavTree} menus={footerMenus ?? []} metaPixelId={metaPixelId} googleAdsConfig={googleAdsConfig} taxSettings={taxSettings} frozenReason={frozenReason} effectiveSettings={settings} outlet={outlet} branchId={branchId} showCurrencyCode={showCurrencyCode} currencyPosition={currencyPosition} modoMesa={modoMesa} pasosMesa={pasosMesa}>
         <JsonLd data={[
@@ -587,7 +595,7 @@ export default async function CatchAllPage({ params, searchParams }: { params: P
           sections={page.website_page_sections}
           organization={organization}
           primaryColor={primaryColor}
-          data={data}
+          data={datosSecciones}
         />
       </OrganizationLayout>
     )

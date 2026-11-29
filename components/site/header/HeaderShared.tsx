@@ -2134,17 +2134,22 @@ function MonedaBarraMovil({ opciones, claseColor }: { opciones: OpcionesMoneda; 
   const [abierta, setAbierta] = useState(false);
   const refPildora = useRef<HTMLButtonElement>(null);
   const lista = monedasVisibles(availableCurrencies, opciones.visibles, baseCurrency);
-  if (loading || lista.length <= 1) return null;
+  if (!loading && lista.length <= 1) return null;
+  // Mientras llega la lista (/api/currency) la píldora ya ocupa su sitio, invisible: antes salía
+  // al cargar y empujaba el carrito.
   return (
     <>
       <button
+        disabled={loading}
+        aria-hidden={loading || undefined}
+        data-moneda-reservada={loading ? '' : undefined}
         ref={refPildora}
         type="button"
         onClick={() => setAbierta(true)}
         aria-label={`Moneda: ${currency}`}
         aria-haspopup="dialog"
         aria-expanded={abierta}
-        className={`flex h-8 items-center gap-1.5 rounded-full border px-2.5 text-xs font-semibold ${claseColor}`}
+        className={`flex h-8 items-center gap-1.5 rounded-full border px-2.5 text-xs font-semibold ${claseColor}${loading ? ' invisible' : ''}`}
         style={{ borderColor: 'color-mix(in srgb, currentColor 45%, transparent)' }}
       >
         {opciones.estilo === 'bandera' && <BanderaMoneda codigo={currency} />}
