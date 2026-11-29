@@ -112,8 +112,90 @@ for (const f of ['HeaderClassic', 'HeaderSplit', 'HeaderMinimal', 'HeaderMega'])
 }
 const fila = leer('components/site/header/barraEnFila.ts')
 check(fila.includes("const barraChica = !mini &&") && fila.includes("const navRecorta = !mini &&"), 'mini: solo baja si la fila desborda')
-check(fila.includes("barra?.dataset.buscador === 'mega' ? (barra.querySelector('input')"), 'mega: cuenta el campo, no el selector')
-check(fila.includes('for (const c of Array.from(fila.children)) ro.observe(c)') && fila.includes('document.fonts?.ready'), 'vuelve a medir si un hijo cambia de ancho o llega la fuente')
+check(fila.includes("barra.dataset.buscador === 'mega' ? (barra.querySelector('input')"), 'mega: cuenta el campo, no el selector')
+check(fila.includes('for (const c of Array.from(fila.children)) if (!observados.has(c)) { ro.observe(c); observados.add(c) }') && fila.includes('document.fonts?.ready'), 'vuelve a medir si un hijo cambia de ancho o llega la fuente')
+check(fila.includes("moAcciones.observe(a, { childList: true, subtree: true })") && fila.includes("fila.querySelector('[data-acciones-encabezado]')"), 'vuelve a medir si cambian los íconos (agregar, quitar, reordenar en la vista previa)')
+check(fila.includes("attributeFilter: ['data-nav-recorta', 'data-nav-natural']") && fila.includes("c.getAttribute('data-nav-natural')"), 'lee el ancho natural del menú (data-nav-natural)')
+check(fila.includes('cuadro = requestAnimationFrame(') && fila.includes('flushSync(() => setAbajo(v))'), 'una medida por cuadro; al probar arriba mide en el mismo cuadro')
+check(fila.includes('if (window.innerWidth < 768) return'), 'el celular no se toca')
+check(fila.includes('export const MARGEN_SUBIR = 32'), 'margen anti-vaivén 32 px')
+
+// ── 4b. Arnés del hook: fila simulada (sin navegador) ──
+{
+  const { ControlBarra, ANCHO_MINIMO_BARRA, MARGEN_SUBIR } = await import('../components/site/header/barraEnFila.ts')
+  // Fila tipo «mega»: logo | barra (flex-1 max-w-2xl min-w-240) | íconos, gap 16.
+  const sim = (o = {}) => {
+    const f = { ancho: 1248, logo: 176, iconos: 245, gap: 16, extraBarra: 0, margenBarra: 0, maxBarra: 672, navRecorta: false, ...o, abajo: false, cambios: 0 }
+    f.libre = () => f.ancho - f.logo - f.iconos - 2 * f.gap
+    f.campo = () => Math.min(f.maxBarra, f.libre() - f.margenBarra) - f.extraBarra
+    f.medidor = {
+      ancho: () => f.ancho,
+      libre: () => f.libre(),
+      minimoBarra: () => ANCHO_MINIMO_BARRA + f.extraBarra,
+      hayBarraEnFila: () => !f.abajo,
+      noCabe: () => f.campo() < ANCHO_MINIMO_BARRA - 0.5 || f.navRecorta || f.logo + f.iconos + 2 * f.gap + ANCHO_MINIMO_BARRA + f.extraBarra + f.margenBarra > f.ancho + 1,
+    }
+    f.ctl = new ControlBarra()
+    f.poner = (v) => { if (v !== f.abajo) f.cambios++; f.abajo = v }
+    f.medir = (n = 1) => { for (let i = 0; i < n; i++) f.ctl.medir(f.medidor, f.poner) }
+    return f
+  }
+  let f = sim()
+  f.medir()
+  check(!f.abajo && f.cambios === 0, 'arnés: 1248 px, logo 176 + íconos 245 → barra en la fila')
+  f.iconos = 245 + 900; f.medir()
+  check(f.abajo, 'arnés: desborde momentáneo (ícono de 900 px) → abajo')
+  f.iconos = 245; f.medir()
+  check(!f.abajo && f.ctl.umbral === null, 'arnés: se quita el desborde (la fila sigue en 1248 px) → vuelve a la fila')
+  f.medir(20)
+  check(!f.abajo && f.cambios === 2, 'arnés: queda en la fila sin más cambios')
+  f.iconos = 1145; f.medir(); f.iconos = 245; f.medir(); f.iconos = 1000; f.medir(); f.iconos = 300; f.medir()
+  check(!f.abajo, 'arnés: íconos que cambian varias veces seguidas (vista previa) → termina en la fila si cabe')
+  f.iconos = 245; f.medir(); f.iconos = 245 + 100; f.medir(5)
+  check(!f.abajo, 'arnés: íconos que crecen sin desbordar → la barra sigue en la fila')
+
+  f = sim({ ancho: 600 })
+  f.medir(30)
+  check(f.abajo && f.cambios === 1, `arnés: fila estrecha de verdad (barra < 240 px) → abajo y sin vaivén (cambios ${f.cambios})`)
+  f.ancho = 640; f.medir(10)
+  check(f.abajo && f.cambios <= 3 && f.ctl.libreFallido !== null, `arnés: se ensancha un poco y aún no cabe → prueba una vez y se queda abajo (cambios ${f.cambios})`)
+  f.ancho = 1248; f.medir()
+  check(!f.abajo, 'arnés: ventana ancha otra vez → la barra sube')
+
+  // El cálculo dice que cabe pero la barra lleva margen (mx-4): prueba, no cabe, se queda abajo.
+  f = sim({ ancho: 740, margenBarra: 64 })
+  f.medir()
+  check(f.abajo, 'arnés: con margen no cabe → abajo')
+  const antes = f.cambios
+  f.medir(30)
+  check(f.abajo && f.cambios - antes <= 2 && f.ctl.libreFallido !== null, `arnés: el intento fallido se revierte en la misma medida y no se repite (cambios ${f.cambios - antes})`)
+
+  // El menú marca que recortaría un cuadro después de subir: baja y no vuelve a probar con ese espacio.
+  f = sim({ iconos: 1145 })
+  f.medir()
+  f.iconos = 245; f.medir()
+  check(!f.abajo, 'arnés: sube por espacio libre')
+  f.navRecorta = true; f.medir()
+  check(f.abajo, 'arnés: el menú recortaría → abajo')
+  const c0 = f.cambios
+  f.medir(30)
+  check(f.abajo && f.cambios === c0, 'arnés: intento fallido tardío → no oscila')
+  f.navRecorta = false; f.iconos = 200; f.medir()
+  check(!f.abajo, 'arnés: con más espacio vuelve a probar y sube')
+
+  // «Buscador grande»: el selector y el botón cuentan en el mínimo.
+  f = sim({ ancho: 1248, extraBarra: 150, iconos: 1145 })
+  f.medir()
+  check(f.abajo, 'arnés mega: desborde → abajo')
+  f.iconos = 1248 - 176 - 32 - (ANCHO_MINIMO_BARRA + 150 + MARGEN_SUBIR) + 10; f.medir()
+  check(f.abajo && f.cambios === 1, 'arnés mega: sin espacio para campo 240 + selector + botón + margen → no prueba')
+  f.iconos = 245; f.medir()
+  check(!f.abajo, 'arnés mega: con espacio → sube')
+
+  // Regla de antes: la fila se pone más ancha que cuando bajó → prueba arriba.
+  f = sim({ ancho: 600 }); f.medir(); f.ancho = 1248; f.medir()
+  check(!f.abajo, 'arnés: fila más ancha que el umbral → arriba')
+}
 const cromoSel = leer('components/site/header/BuscadorCromo.tsx')
 check(cromoSel.includes('max-w-[9rem] shrink-0 rounded-l-md border border-gray-200 bg-white px-2 text-sm text-gray-900'), 'mega: el selector tiene tope de ancho y texto oscuro')
 check(leer('components/site/header/HeaderShared.tsx').includes('<div className={className} data-buscador="bar">'), 'la barra simple se marca para la medida')

@@ -1,0 +1,27 @@
+<!doctype html><html><head><meta charset="utf-8"><style>body{margin:0;font:14px sans-serif}*{box-sizing:border-box}</style>
+<script src="react.development.js"></script><script src="react-dom.development.js"></script><script src="hook.js"></script></head>
+<body><div id="r"></div><script>
+const h=React.createElement, P=new URLSearchParams(location.search);
+const tipo=P.get('tipo')||'mega', layout=P.get('layout')||'mega';
+window.renders=[];
+const iconos=['search','auth','favorites','cart','currency'];
+function Icon({n}){return h('button',{'data-ic':n,style:{width:n==='currency'?60:40,height:40,flexShrink:0}},n[0])}
+function Barra({enFila}){
+  const st=enFila?{flex:'1 1 0%',maxWidth:672,margin:'0 auto',minWidth:240,display:'flex'}:{width:'100%',maxWidth:768,display:'flex'};
+  if(tipo==='mega') return h('div',{'data-buscador':'mega',style:st},h('select',{style:{width:100,flexShrink:0,height:44}},h('option',null,'Todas')),h('div',{style:{flex:'1 1 0%',minWidth:0}},h('input',{style:{width:'100%',height:44}})),h('button',{style:{width:70,flexShrink:0}},'Buscar'));
+  return h('div',{'data-buscador':'bar',style:layout==='centered'&&enFila?{width:256}:st},h('input',{style:{width:'100%',height:44}}));
+}
+function App(){
+  const fila=React.useRef(null);
+  const abajo=Barra_useBarraAbajo(fila,true);
+  window.renders.push(abajo);
+  const acciones=h('div',{style:{display:'flex',gap:12,flexShrink:0}},h('div',{'data-acciones-encabezado':'',style:{display:'flex',gap:16,flexShrink:0}},iconos.map(n=>h(Icon,{key:n,n}))),Number(P.get('cta'))>0?h('a',{style:{width:Number(P.get('cta')),flexShrink:0,display:'block',height:40,background:'#eee'}},'CTA'):null);
+  const logo=h('div',{style:{width:176,height:48,flexShrink:0,background:'#ddd'}},'LOGO');
+  let fil;
+  if(layout==='centered') fil=h('div',{ref:fila,style:{display:'flex',alignItems:'center',justifyContent:'space-between'}},h('div',{style:{flex:'1 1 0%'}}),h('div',{style:{flexShrink:0}},logo),h('div',{style:{flex:'1 1 0%',display:'flex',alignItems:'center',justifyContent:'flex-end',gap:12}},!abajo&&h(Barra,{enFila:true}),acciones));
+  else fil=h('div',{ref:fila,style:{display:'flex',alignItems:'center',justifyContent:'space-between',gap:16}},logo,!abajo&&h(Barra,{enFila:true}),acciones);
+  return h('div',{style:{maxWidth:1280,margin:'0 auto',padding:'0 16px'}},fil,abajo&&h('div',{'data-barra-abajo':'',style:{display:'flex',justifyContent:'center',paddingBottom:12}},h(Barra,{enFila:false})));
+}
+const Barra_useBarraAbajo=window.BarraHook.useBarraAbajo;
+ReactDOM.createRoot(document.getElementById('r')).render(h(App));
+</script></body></html>
