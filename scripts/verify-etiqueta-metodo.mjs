@@ -15,7 +15,8 @@ import {
   pistasMetodoPago,
   PREFIJO_ETIQUETA,
 } from '../lib/promotions.ts'
-import { coloresEtiqueta, textoDeEtiqueta } from '../components/site/checkout/etiquetaMetodoPago.ts'
+import { readFileSync } from 'node:fs'
+import { CLASES_COLOR_ETIQUETA, textoDeEtiqueta } from '../components/site/checkout/etiquetaMetodoPago.ts'
 
 const problemas = []
 let casos = 0
@@ -188,12 +189,13 @@ check(PREFIJO_ETIQUETA === '−', '7: el prefijo es «−» (no «+», que se le
   check(textoDeEtiqueta([h('−30%', 30000)]) === '−30%', 'tarjeta: una pista')
   check(textoDeEtiqueta([h('−10%', 1000), h('−30%', 30000), h('3×2', 5000)]) === '−30% +2', 'tarjeta: tres → la mayor + « +2»')
   check(textoDeEtiqueta([h('−$ 5.000', 5000, 'fixed_amount')], (n) => `US$ ${n / 4000}`) === '−US$ 1.25', 'tarjeta: monto fijo con la moneda del cliente')
-  const sel = coloresEtiqueta('#2563EB', true)
-  check(sel.backgroundColor === '#2563EB' && sel.color === '#FFFFFF', 'tarjeta: seleccionada = fondo sólido y texto blanco sobre azul')
-  const noSel = coloresEtiqueta('#2563EB', false)
-  check(noSel.backgroundColor === '#2563EB14' && noSel.color === '#2563EB', 'tarjeta: sin elegir = fondo 8 % y texto del color')
-  check(coloresEtiqueta('#FACC15', false).color === '#111827', 'tarjeta: amarillo sin contraste → texto oscuro')
-  check(coloresEtiqueta('#FACC15', true).color === '#111111', 'tarjeta: amarillo seleccionado → texto negro')
+  check(CLASES_COLOR_ETIQUETA === 'bg-green-50 text-green-800', 'tarjeta: la pastilla usa el verde del aviso de envío listo (bg-green-50 text-green-800)')
+  const tarjeta = readFileSync(new URL('../components/site/checkout/TarjetaMetodoPago.tsx', import.meta.url), 'utf8')
+  const pastilla = tarjeta.slice(tarjeta.indexOf('data-etiqueta-promo-metodo'), tarjeta.indexOf('</span>', tarjeta.indexOf('data-etiqueta-promo-metodo')))
+  check(pastilla.includes('CLASES_COLOR_ETIQUETA') && !pastilla.includes('style='), 'tarjeta: la pastilla no usa el color de acento (ni elegida ni sin elegir)')
+  check(/rounded-full px-1\.5 py-0\.5 text-\[11px\] font-semibold leading-none/.test(pastilla), 'tarjeta: misma forma de pastilla')
+  const entrega = readFileSync(new URL('../components/site/checkout/OpcionesEntrega.tsx', import.meta.url), 'utf8')
+  check(entrega.includes('bg-green-50') && entrega.includes('text-green-800'), 'tarjeta: el aviso de envío listo sigue en bg-green-50 text-green-800')
 }
 
 // evaluateCartPromotions: solo con incluirPistasMetodo, y sin consultas extra.

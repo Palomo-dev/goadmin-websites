@@ -6,8 +6,6 @@
  * etiqueta: solo aparece cuando el carrito ya cumple la promoción con ese método.
  */
 import { PREFIJO_ETIQUETA, type PaymentMethodHint } from '../../../lib/promotions'
-import { contraste, hexARgb } from '../../../lib/website/v2/contrasteColor'
-import { textoSobreAcentoSiHex } from '../../../lib/website/v2/textoSobreAcento'
 
 function textoDePista(p: PaymentMethodHint, fmt?: (n: number) => string): string {
   // El monto fijo se vuelve a formatear con la moneda que ve el cliente (el servidor lo arma en pesos).
@@ -29,17 +27,10 @@ export function textoDeEtiqueta(pistas: readonly PaymentMethodHint[] | null | un
   return `${textoDePista(mayor, fmt)} +${validas.length - 1}`
 }
 
-/** Texto oscuro cuando el color de la tienda casi no se lee sobre blanco (amarillos, pasteles). */
-const TEXTO_OSCURO = '#111827'
-const CONTRASTE_MIN_TEXTO_PEQUENO = 3
-
 /**
- * Colores de la pastilla. Sin seleccionar: fondo del color de la tienda al ~8 % y texto del color
- * (oscuro si casi no se lee). Seleccionada: fondo sólido y texto blanco o negro según contraste.
+ * Colores de la pastilla: el verde de éxito del checkout, el MISMO del aviso de envío listo
+ * («Domicilio a Medellín: $ 15.000», OpcionesEntrega `bg-green-50 text-green-800`). Igual elegido o
+ * no y en todas las tiendas: no usa el color de acento (Juan, t584u: «El descuento quiero que sea
+ * así verde»).
  */
-export function coloresEtiqueta(color: string, seleccionada: boolean): { backgroundColor: string; color: string } {
-  const esHex = !!hexARgb(color)
-  if (seleccionada) return { backgroundColor: color, color: textoSobreAcentoSiHex(color) ?? '#FFFFFF' }
-  const legible = esHex ? (contraste(color, '#FFFFFF') ?? 0) >= CONTRASTE_MIN_TEXTO_PEQUENO : true
-  return { backgroundColor: esHex ? `${color}14` : 'rgba(17, 24, 39, 0.06)', color: legible ? color : TEXTO_OSCURO }
-}
+export const CLASES_COLOR_ETIQUETA = 'bg-green-50 text-green-800'

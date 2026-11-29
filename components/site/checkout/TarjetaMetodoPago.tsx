@@ -12,7 +12,7 @@
 import type { ReactNode } from 'react'
 import { ArrowLeftRight, Banknote, Coins, CreditCard, Globe, Landmark, QrCode, Smartphone, Store, Truck, Wallet, Zap, type LucideIcon } from 'lucide-react'
 import type { IconoMetodo, NombreIconoMetodo, TonoIconoMetodo } from './resumenPago'
-import { coloresEtiqueta } from './etiquetaMetodoPago'
+import { CLASES_COLOR_ETIQUETA } from './etiquetaMetodoPago'
 
 const ESTILO_TONO: Record<TonoIconoMetodo, string> = {
   verde: 'bg-green-50 border-green-200 text-green-600',
@@ -66,7 +66,7 @@ interface Props {
   onSeleccionar: () => void
   /**
    * Promoción que el carrito ya gana con este método («−30%»). Pastilla pequeña junto al título,
-   * en el color de la tienda. Sin ella la tarjeta queda igual que siempre.
+   * en el verde de éxito del checkout. Sin ella la tarjeta queda igual que siempre.
    */
   etiqueta?: string | null
   children?: ReactNode
@@ -103,8 +103,7 @@ export function TarjetaMetodoPago({ id, titulo, descripcion, descripcionEnColor 
               <span
                 data-etiqueta-promo-metodo={id}
                 aria-label={`Promoción ${titulo}: ${etiqueta}`}
-                className="flex-shrink-0 whitespace-nowrap rounded-full px-1.5 py-0.5 text-[11px] font-semibold leading-none transition-colors duration-150 animate-in fade-in"
-                style={coloresEtiqueta(color, seleccionada)}
+                className={`flex-shrink-0 whitespace-nowrap rounded-full px-1.5 py-0.5 text-[11px] font-semibold leading-none animate-in fade-in duration-150 ${CLASES_COLOR_ETIQUETA}`}
               >
                 {etiqueta}
               </span>
