@@ -4,6 +4,18 @@ import { useEffect, useRef } from 'react'
 
 interface VisitTrackerProps {
   organizationId: number
+  /**
+   * Ruta a registrar en lugar de `window.location.pathname`. La usa el checkout para registrar su
+   * paso visible como página (/checkout/datos, /checkout/pago): la URL del checkout no cambia de
+   * ruta entre pasos (va en `?paso=`), y la analítica del ERP cuenta «llenando datos» y «pagando»
+   * por la última página de cada sesión. Misma vía y misma sesión que las demás páginas.
+   */
+  ruta?: string
+  /**
+   * Espera (ms) antes de registrar, para no contar un paso que solo se pintó un instante (al
+   * cargar, el checkout pasa del paso 1 al de la URL cuando lee el carrito guardado).
+   */
+  esperaMs?: number
 }
 
 /**
@@ -12,14 +24,15 @@ interface VisitTrackerProps {
  * en sessionStorage para agrupar page views del mismo usuario.
  *
  * Se renderiza una sola vez en OrganizationLayout y usa el pathname
- * actual para detectar cambios de página.
+ * actual para detectar cambios de página. El checkout (que no usa
+ * OrganizationLayout) lo monta con `ruta` = su paso visible.
  */
-export function VisitTracker({ organizationId }: VisitTrackerProps) {
+export function VisitTracker({ organizationId, ruta, esperaMs = 0 }: VisitTrackerProps) {
   const lastPathRef = useRef<string>('')
 
   useEffect(() => {
     const trackVisit = async () => {
-      const path = window.location.pathname
+      const path = ruta || window.location.pathname
       if (path === lastPathRef.current) return
       lastPathRef.current = path
 
@@ -50,8 +63,12 @@ export function VisitTracker({ organizationId }: VisitTrackerProps) {
       }
     }
 
+    if (esperaMs > 0) {
+      const t = setTimeout(() => void trackVisit(), esperaMs)
+      return () => clearTimeout(t)
+    }
     trackVisit()
-  }, [organizationId])
+  }, [organizationId, ruta, esperaMs])
 
   return null
 }

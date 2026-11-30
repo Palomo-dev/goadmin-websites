@@ -82,6 +82,8 @@ import {
   type NumeroPaso,
 } from './checkout/reglasCheckout'
 import { admiteReintento, carritoAlVolver, guardarPedidoPendiente, leerPedidoPendiente, numeroPedidoValido } from './checkout/pedidoPendiente'
+import { ESPERA_VISITA_PASO_MS, pasoVisitaCheckout, rutaVisitaCheckout } from './checkout/visitaPaso'
+import { VisitTracker } from './VisitTracker'
 
 interface CartModifier {
   typeId: number
@@ -2222,6 +2224,13 @@ export function CheckoutWizard({ organizationId, primaryColor, paymentMethods: t
 
   return (
     <div className="container mx-auto px-4 py-8 md:py-10">
+      {/* Analítica: el paso visible se registra como página (/checkout/datos, /checkout/pago), por la
+          misma vía que el resto de la tienda. Solo la vista: no toca el pago ni el pedido. */}
+      <VisitTracker
+        organizationId={organizationId}
+        ruta={conPrefijo(rutaVisitaCheckout(pasoVisitaCheckout({ unaPagina: isOnePage, pasoVisible, datosCompletos })), prefijoSede)}
+        esperaMs={ESPERA_VISITA_PASO_MS}
+      />
       {/* Aviso de moneda: los precios son referenciales, el pago se cobra en COP */}
       {showCurrencyNotice && !currencyNoticeDismissed && (
         <div className="mb-6 rounded-lg border border-yellow-400 bg-yellow-50 px-4 py-3 text-sm text-yellow-800 flex items-center justify-between gap-3">
