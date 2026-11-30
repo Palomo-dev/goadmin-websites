@@ -70,6 +70,12 @@ export interface OrderEmailData {
    * el valor del anticipo en vez del total y el botón «Pagar anticipo».
    */
   recordatorioPago?: { hasta: string; mismoDia: boolean; anticipo?: number | null } | null
+  /**
+   * «Tu pago no se aprobó — puedes intentarlo de nuevo» (2026-11-30): la pasarela rechazó el pago o
+   * el anticipo. `pasarela` y `motivo` solo si la pasarela los envió (nunca inventados); `hasta`,
+   * la hora real hasta la que se guarda el pedido, ya formateada en la zona de la sede.
+   */
+  pagoRechazado?: { pasarela: string | null; motivo: string | null; hasta: string | null; mismoDia: boolean; anticipo?: number | null } | null
   /** `organizations.type_id = 1`. Sin valor, el «Recibimos tu pedido» no habla de restaurante. */
   esRestaurante?: boolean
   /** Pago por pasarela aún sin completar: «Recibimos tu pedido» dice que falta el pago. */
@@ -152,7 +158,7 @@ export async function sendOrderConfirmationEmail(
 
     const cuerpo = await res.json().catch(() => null) as { id?: unknown } | null
     const id = typeof cuerpo?.id === 'string' ? cuerpo.id : null
-    console.log(`[Email] ${data.compraPendiente ? 'Compra pendiente enviada' : data.recordatorioPago ? 'Recordatorio de pago enviado' : 'Confirmación enviada'} para orden ${data.orderNumber}`)
+    console.log(`[Email] ${data.compraPendiente ? 'Compra pendiente enviada' : data.pagoRechazado ? 'Pago rechazado enviado' : data.recordatorioPago ? 'Recordatorio de pago enviado' : 'Confirmación enviada'} para orden ${data.orderNumber}`)
     return { ok: true, id }
   } catch {
     console.error('[Email] Error enviando email', { orden: data.orderNumber })
@@ -195,7 +201,7 @@ export function armarCorreoConfirmacion(data: OrderEmailData, sobre: SobreCorreo
   const giro = data.esRestaurante ? 'comida' : 'tienda'
   const entrega = entregaDe(data.tipoEntrega)
   const filas = data.programadoPara ? [{ clave: 'Para', valor: data.programadoPara }] : []
-  const ce = !data.compraPendiente && !data.recordatorioPago && !pagado ? data.contraentrega ?? null : null
+  const ce = !data.compraPendiente && !data.recordatorioPago && !data.pagoRechazado && !pagado ? data.contraentrega ?? null : null
   const montos = filasTotales(
     { subtotal: data.subtotal, impuesto: data.tax, envio: data.shipping, propina: data.tip, descuento: data.discount, total: data.total },
     pesos,
@@ -235,6 +241,32 @@ export function armarCorreoConfirmacion(data: OrderEmailData, sobre: SobreCorreo
       mensaje: textoPlano(t.mensajeHtml),
       bloques: [productos],
       boton: url ? { texto: t.boton, url } : null,
+    })
+  }
+
+  // «Tu pago no se aprobó»: el botón lleva al MISMO pedido para pagar con el mismo medio u otro.
+  if (data.pagoRechazado) {
+    const r = data.pagoRechazado
+    const quien = r.pasarela || 'La pasarela de pago'
+    const anticipo = Number(r.anticipo) > 0 ? Number(r.anticipo) : null
+    const guardado: BloqueCorreo | null = r.hasta
+      ? { tipo: 'aviso', titulo: data.esRestaurante ? 'Guardamos tu pedido' : 'Apartamos tus productos', destacado: r.mismoDia ? `Hasta ${/^1:/.test(r.hasta) ? 'la' : 'las'} ${r.hasta}` : `Hasta el ${r.hasta}`, texto: 'Si no se paga a tiempo, el pedido se cancela sin cobro.' }
+      : null
+    return renderizarCorreoComprador({
+      ...base,
+      asunto: 'Tu pago no se aprobó — puedes intentarlo de nuevo',
+      preencabezado: `${quien} no aprobó el pago. No se te cobró nada.`,
+      icono: 'alerta',
+      titulo: 'Tu pago no se aprobó',
+      mensaje: `${quien} no aprobó el pago. No se te cobró nada.`,
+      pedido: pedido(null),
+      bloques: [
+        { tipo: 'pago', tono: 'neutro', titulo: anticipo ? 'Anticipo sin pagar' : 'Sin pagar', detalle: r.motivo ? `Motivo de ${quien}: ${r.motivo}` : null, monto: pesos(anticipo ?? data.total) },
+        ...(guardado ? [guardado] : []),
+        productos,
+      ],
+      boton: url ? { texto: 'Intentar de nuevo', url } : null,
+      nota: 'Puedes pagar con el mismo medio o con otro.',
     })
   }
 

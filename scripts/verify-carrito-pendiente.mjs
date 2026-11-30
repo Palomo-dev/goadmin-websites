@@ -341,7 +341,7 @@ check(correo.includes('Seguir mi pedido'), 'el botón de seguimiento sigue')
 check(correo.includes('compraPendiente') && correo.includes('textosCorreoCompraPendiente'), 'el pendiente usa los textos nuevos')
 // 2026-11-30: el correo se arma con la plantilla única (lib/email/plantillaComprador.ts, copia del ERP).
 const plantilla = await readFile(join(ROOT, 'lib/email/plantillaComprador.ts'), 'utf8')
-const bloquePendiente = correo.slice(correo.indexOf('if (data.compraPendiente) {'), correo.indexOf('if (data.recordatorioPago) {'))
+const bloquePendiente = correo.slice(correo.indexOf('if (data.compraPendiente) {'), correo.indexOf('if (data.pagoRechazado) {'))
 check(bloquePendiente.length > 0 && !bloquePendiente.includes('pedido:'), 'el pendiente no anuncia la entrega')
 check(plantilla.includes("'Subtotal (IVA incluido)'") && plantilla.includes("'de los cuales IVA'") && correo.includes('filasTotales('), 'el IVA incluido se nombra y no se suma otra vez')
 check(plantilla.includes('export function impuestoIncluido(') && correo.includes('filasTotales('), 'el correo decide el IVA con la regla pura')
