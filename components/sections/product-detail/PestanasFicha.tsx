@@ -50,6 +50,8 @@ export interface PestanaFicha {
   contenido: ReactNode
   /** Lleva el número de reseñas en el título («Reseñas (12)»). */
   conConteoResenas?: boolean
+  /** Apiladas: sin el título encima (el contenido trae los suyos, p. ej. «Ficha en tabla»). */
+  sinTitulo?: boolean
 }
 
 export interface ResenasPestana {
@@ -64,8 +66,11 @@ interface PestanasFichaProps {
   colorActivo: string
   /** En el celular (< 768 px). */
   celular: 'acordeon' | 'pestanas'
-  /** `acordeon`: acordeón también en el computador (estilo «Acordeón» de la descripción). */
-  estilo?: 'pestanas' | 'acordeon'
+  /**
+   * `acordeon`: acordeón también en el computador (estilo «Acordeón» de la descripción).
+   * `apiladas`: una debajo de otra con su título, en todas las pantallas.
+   */
+  estilo?: 'pestanas' | 'acordeon' | 'apiladas'
   /** Acordeón: ¿varias abiertas a la vez? */
   variasAbiertas: boolean
   /** La que abre al cargar (si tiene contenido); si no, la primera con contenido. */
@@ -301,7 +306,7 @@ export function PestanasFicha({
             hidden={!visible}
             className={escuchar && modo !== 'pestanas' ? 'scroll-mt-[calc(var(--header-h,72px)+1rem)]' : undefined}
           >
-            <Titulo hidden={modo === 'pestanas'} className={modo === 'apiladas' ? `mb-3 ${claseTitulo}` : claseTitulo}>
+            <Titulo hidden={modo === 'pestanas' || (modo === 'apiladas' && p.sinTitulo === true)} className={modo === 'apiladas' ? `mb-3 ${claseTitulo}` : claseTitulo}>
               {modo === 'acordeon' ? (
                 <button
                   ref={(el) => {

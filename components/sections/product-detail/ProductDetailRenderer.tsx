@@ -28,6 +28,11 @@
  *    su columna y se pintan en los paneles, debajo de las dos columnas y a todo el ancho
  *    (`planPestanasFicha`). «Envío y devoluciones» deja junto al botón una línea corta con los
  *    datos reales de la tienda. Sin el bloque de pestañas, el marcado es el de hoy.
+ *  - El estilo de «Descripción de Producto» (`tabs_style`, si la descripción va en las pestañas)
+ *    decide cómo se presenta ese bloque: Pestañas (sin clave, lo de siempre), Acordeón, Texto con
+ *    «Ver más» (apiladas con su título) o Ficha en tabla (texto y tabla arriba, lo demás debajo).
+ *    Qué partes salen y en qué orden: las pestañas guardadas en «Pestañas de la ficha» (una sola
+ *    fuente; «Partes que se muestran» del editor las cambia).
  *
  * Los bloques de ficha sin `settings` (estilo por sección) se pintan directo, sin
  * SectionWrapper: el wrapper agrega `<section>` con relleno de sección y un bloque vacío
@@ -66,7 +71,13 @@ import { filasEnvioFicha } from './filasEnvio'
 import type { DatosPestanasFicha } from './NavAnclas'
 import { configResenasDeSeccion } from '@/components/site/reviews/types'
 import { ProveedorEtiquetasFicha } from '@/components/site/etiquetas/EtiquetasFicha'
-import { leerOpcionesEtiquetasFicha } from '@/lib/website/v2/seccionesFicha'
+import {
+  CLAVES_DESCRIPCION,
+  PESTANA_DE_PARTE,
+  leerOpcionesDescripcion,
+  leerOpcionesEtiquetasFicha,
+  type EstiloDescripcion,
+} from '@/lib/website/v2/seccionesFicha'
 import { isOutOfStock } from '@/lib/stock'
 import { isParentProduct, padreSinVariantes } from '@/lib/products/datosTarjeta'
 
@@ -222,7 +233,8 @@ export function ProductDetailRenderer({
   const crudas = secciones.filter((s) => s.is_visible !== false)
   // Pestañas de la ficha: qué bloques pasan a los paneles (null = sin bloque de pestañas).
   const planPestanas = planPestanasFicha(crudas)
-  const envioEnPestana = planPestanas?.items.find((i) => i.target === 'product_shipping')?.seccion ?? null
+  // (Una pestaña que pinta la descripción con una parte suya no saca ningún bloque de su sitio.)
+  const envioEnPestana = planPestanas?.items.find((i) => i.target === 'product_shipping' && !i.parte)?.seccion ?? null
   // «Envío y devoluciones» sin tocar + «Beneficios» de fábrica repiten los mismos datos: se pinta
   // uno (ver `sinEnvioRepetidoDeFabrica`). Con cualquiera de los dos configurado, los dos. Con
   // «Envío y devoluciones» en su pestaña, los dos: arriba solo queda la línea corta.
@@ -263,7 +275,7 @@ export function ProductDetailRenderer({
   // Con pestañas: los bloques que van en un panel salen de su sitio (el de envío se queda, con la
   // línea corta) y el bloque de pestañas se pinta debajo de las dos columnas.
   const enPanel = new Set<string>(
-    (planPestanas?.items ?? []).filter((i) => i.target !== 'product_shipping').map((i) => i.seccion.id),
+    (planPestanas?.items ?? []).filter((i) => i.target !== 'product_shipping' || i.parte).map((i) => i.seccion.id),
   )
   const fueraDeColumnas = (s: WebsitePageSection) => enPanel.has(s.id) || (planPestanas !== null && s.id === planPestanas.nav.id)
 
@@ -327,15 +339,48 @@ export function ProductDetailRenderer({
   )
 
   // Pestañas de la ficha: cada bloque con pestaña, en su panel (NavAnclas → PestanasFicha).
+  // Con la descripción en las pestañas, su «Estilo» (`tabs_style`) decide cómo se presenta todo:
+  // Pestañas (lo de siempre), Acordeón, Texto con «Ver más» (apiladas) o Ficha en tabla (texto y
+  // tabla arriba, el resto apilado debajo). Sin clave, pestañas: lo de hoy.
   const bloqueResenas = planPestanas?.items.find((i) => i.target === 'product_reviews')?.seccion ?? null
-  const datosPestanas: DatosPestanasFicha | null = planPestanas && planPestanas.items.length > 0
+  const itemDescripcion = planPestanas?.items.find((i) => i.target === 'product_description' && !i.parte) ?? null
+  const contenidoDescripcion = (itemDescripcion?.seccion.content ?? null) as Record<string, unknown> | null
+  const opcionesDescripcion = itemDescripcion ? leerOpcionesDescripcion(contenidoDescripcion) : null
+  const presentacion: EstiloDescripcion = opcionesDescripcion?.estiloEnPestanas ?? 'pestanas'
+  // «Ficha en tabla»: la pestaña de especificaciones (bloque o parte) pasa a la tabla de la derecha.
+  const itemTabla = presentacion === 'tabla' ? planPestanas?.items.find((i) => i.target === 'product_specs') ?? null : null
+  const itemsEnPestanas = (planPestanas?.items ?? []).filter((i) => i !== itemTabla)
+  // En «Ficha en tabla», el texto y la tabla van primero.
+  const ordenados = presentacion === 'tabla' && itemDescripcion
+    ? [itemDescripcion, ...itemsEnPestanas.filter((i) => i !== itemDescripcion)]
+    : itemsEnPestanas
+  const claveDe = (clave: string) => contenidoDescripcion !== null && contenidoDescripcion[clave] !== undefined
+  const datosPestanas: DatosPestanasFicha | null = planPestanas && ordenados.length > 0
     ? {
-        items: planPestanas.items.map((i) => ({
+        items: ordenados.map((i) => ({
           id: i.target,
           titulo: i.label,
-          contenido: renderSection(i.seccion, { enPestanaFicha: true }),
+          contenido: i.parte
+            ? renderSection(i.seccion, { enPestanaFicha: true, parteFicha: i.parte })
+            : i === itemDescripcion
+              ? renderSection(i.seccion, {
+                  enPestanaFicha: true,
+                  presentacionFicha: presentacion,
+                  tituloFicha: i.label,
+                  tablaFicha: itemTabla ? { titulo: itemTabla.label } : null,
+                })
+              : renderSection(i.seccion, { enPestanaFicha: true }),
           conConteoResenas: i.target === 'product_reviews',
+          sinTitulo: presentacion === 'tabla' && i === itemDescripcion,
         })),
+        presentacion: opcionesDescripcion
+          ? {
+              estilo: presentacion === 'acordeon' ? 'acordeon' : presentacion === 'pestanas' ? 'pestanas' : 'apiladas',
+              variasAbiertas: claveDe(CLAVES_DESCRIPCION.variasAbiertas) ? opcionesDescripcion.variasAbiertas : true,
+              abierta: claveDe(CLAVES_DESCRIPCION.abierta) ? PESTANA_DE_PARTE[opcionesDescripcion.abierta] : null,
+              colorTexto: opcionesDescripcion.colorPestana === 'texto',
+            }
+          : null,
         resenas: bloqueResenas
           ? {
               productId: Number(product.id),

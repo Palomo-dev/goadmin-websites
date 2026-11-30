@@ -13,6 +13,12 @@
  * 3. La línea corta de envío junto al botón, con datos reales (sin datos, no sale).
  * 4. Fuente: una sola pieza de pestañas en la tienda, accesibilidad y que tocar una pestaña no
  *    mueve la página ni cambia la dirección.
+ * 5. Descripción × pestañas (queja del dueño, 2026-11-26: «quitaste opciones»): las 4 formas de
+ *    «Descripción de Producto» (Texto con «Ver más», Pestañas, Acordeón, Ficha en tabla) con y sin
+ *    «Pestañas de la ficha», en computador y celular. Reglas puras (modo por pantalla, partes =
+ *    pestañas guardadas, partes sin bloque) y render con react-dom/server de la descripción y del
+ *    bloque: lo guardado hoy (sin `tabs_style`) se pinta IGUAL que HEAD; cada forma pinta todas
+ *    sus partes una sola vez.
  *
  * Las fuentes se leen tolerando CRLF.
  */
@@ -243,7 +249,7 @@ igual(anclas.destinoSaltoAncla({ topDestino: 900, scrollY: 0, alturaEncabezado: 
 
   const renderer = await fuente('components/sections/product-detail/ProductDetailRenderer.tsx')
   check(renderer.includes("renderSection(section, { envioFicha: 'resumen' })"), 'envío con pestaña: arriba la línea corta')
-  check(renderer.includes('contenido: renderSection(i.seccion, { enPestanaFicha: true })'), 'cada bloque con pestaña, en su panel')
+  check(renderer.includes(': renderSection(i.seccion, { enPestanaFicha: true }),'), 'cada bloque con pestaña, en su panel')
   check(renderer.includes('{bloquePestanas}') && renderer.indexOf('{bloquePestanas}') > renderer.indexOf('{layoutGrid}'), 'la barra va debajo de las dos columnas')
   check(renderer.includes('const visibles = envioEnPestana ? crudas : sinEnvioRepetidoDeFabrica('), 'sin pestaña de envío, la regla de «todo doble» de siempre')
 
@@ -257,9 +263,171 @@ igual(anclas.destinoSaltoAncla({ topDestino: 900, scrollY: 0, alturaEncabezado: 
   check(resenas.includes("boton: 'Escribir la primera reseña'") && resenas.includes('textoPropio(content?.empty_state_cta) ?? VACIO_EN_PESTANA.boton'), 'reseñas vacías en la pestaña: «Escribir la primera reseña» (el texto propio manda)')
 }
 
+// ─── 5. Descripción × pestañas: las 4 formas ────────────────────────────────────────────────
+{
+  const dir5 = join(ROOT, '.verify-pestanas-ficha-tmp5')
+  await rm(dir5, { recursive: true, force: true })
+  await mkdir(dir5)
+  let sf
+  try {
+    const js = stripTypeScriptTypes(await fuente('lib/website/v2/seccionesFicha.ts'), { mode: 'strip' }).replace(/^import\s+type[^\n]*\n/gm, '')
+    await writeFile(join(dir5, 'seccionesFicha.mjs'), js)
+    sf = await import(pathToFileURL(join(dir5, 'seccionesFicha.mjs')).href)
+  } finally {
+    await rm(dir5, { recursive: true, force: true })
+  }
+
+  // 5a. Cómo se ve en cada pantalla (ya hidratado, 4 pestañas con contenido).
+  const modo = (estilo, escritorio, celular = 'acordeon') => anclas.modoPestanas({ hidratado: true, cantidad: 4, escritorio, celular, estilo })
+  const presentacionDe = (tabsStyle) => (tabsStyle === 'acordeon' ? 'acordeon' : tabsStyle === 'pestanas' ? 'pestanas' : 'apiladas')
+  const esperado = {
+    pestanas: ['pestanas', 'acordeon'], // celular: «Pestañas de la ficha › En el celular» (acordeón por defecto)
+    acordeon: ['acordeon', 'acordeon'],
+    ver_mas: ['apiladas', 'apiladas'],
+    tabla: ['apiladas', 'apiladas'],
+  }
+  for (const estilo of sf.ESTILOS_DESCRIPCION) {
+    igual([modo(presentacionDe(estilo), true), modo(presentacionDe(estilo), false)], esperado[estilo], `con pestañas, «${estilo}»: computador y celular`)
+  }
+  igual(modo('pestanas', false, 'pestanas'), 'pestanas', 'Pestañas con «En el celular: pestañas»: pestañas también en el celular')
+  igual(anclas.modoPestanas({ hidratado: false, cantidad: 4, escritorio: true, celular: 'acordeon', estilo: 'acordeon' }), 'apiladas', 'sin JavaScript, cualquier estilo: apiladas con su título')
+
+  // 5b. Lo guardado hoy: sin `tabs_style`, pestañas (la ficha publicada no cambia).
+  igual(sf.leerOpcionesDescripcion({}).estiloEnPestanas, 'pestanas', 'sin claves: pestañas')
+  igual(sf.leerOpcionesDescripcion({ parts: ['descripcion', 'preguntas'], description_style: 'ver_mas' }).estiloEnPestanas, 'pestanas', 'lo publicado hoy (estilo «Texto con Ver más» guardado sin tabs_style): pestañas, como hoy')
+  igual(sf.leerOpcionesDescripcion({ description_style: 'tabla' }).estiloEnPestanas, 'pestanas', '«Ficha en tabla» guardado sin tabs_style: pestañas (con texto y tabla en la pestaña, como hoy)')
+  for (const e of sf.ESTILOS_DESCRIPCION) igual(sf.leerOpcionesDescripcion({ tabs_style: e }).estiloEnPestanas, e, `tabs_style «${e}» se lee`)
+  igual(sf.leerOpcionesDescripcion({ tabs_style: 'raro' }).estiloEnPestanas, 'pestanas', 'tabs_style inválido: pestañas')
+  check(sf.CLAVES_NUEVAS_DESCRIPCION.includes('tabs_style'), 'tabs_style es clave de la descripción')
+
+  // 5c. Partes = pestañas guardadas (una sola fuente de verdad).
+  const nombre = (t) => ({ product_description: 'Descripción', product_specs: 'Especificaciones', product_shipping: 'Envío y devoluciones', product_faq: 'Preguntas frecuentes' }[t] ?? t)
+  const cuatro = [
+    { label: 'Descripción', target: 'product_description' },
+    { label: 'Características', target: 'product_specs' },
+    { label: 'Envío y devoluciones', target: 'product_shipping' },
+    { label: 'Reseñas', target: 'product_reviews' },
+  ]
+  igual(sf.pestanasConElegidas(cuatro, ['product_description', 'product_shipping', 'product_reviews'], nombre).map((i) => i.target), ['product_description', 'product_shipping', 'product_reviews'], 'desmarcar Especificaciones la quita de las pestañas (el orden se queda)')
+  igual(sf.pestanasConElegidas(cuatro, [...cuatro.map((i) => i.target), 'product_faq'], nombre).at(-1), { label: 'Preguntas frecuentes', target: 'product_faq' }, 'marcar Preguntas la agrega al final con su nombre')
+  igual(sf.pestanasConElegidas(cuatro, [], nombre), [{ label: 'Descripción', target: 'product_description' }], 'nunca sin pestañas: queda la descripción')
+  igual(sf.pestanasConElegidas(cuatro, cuatro.map((i) => i.target), nombre), cuatro, 'sin cambios, las mismas (con sus nombres)')
+  igual(sf.partesDePestanas(cuatro), ['descripcion', 'especificaciones', 'envio'], 'partes de la descripción en el orden de las pestañas (Reseñas no es parte)')
+  igual([sf.parteDePestana('product_faq'), sf.parteDePestana('product_reviews')], ['preguntas', null], 'bloque → parte')
+
+  // 5d. Pestaña elegida sin su bloque: la pinta la descripción (solo si se eligió a mano).
+  const sinFicha = moderna.filter((s) => s.section_type !== 'product_specs')
+  igual(ficha.planPestanasFicha(sinFicha).items.map((p) => p.target), ['product_description', 'product_shipping', 'product_reviews'], 'pestañas de fábrica sin bloque de características: sin esa pestaña (como hoy)')
+  const tocadas = sinFicha.map((s) => (s.section_type === 'product_anchor_nav' ? sec(s.id, s.section_type, { items: cuatro }) : s))
+  igual(ficha.planPestanasFicha(tocadas).items.map((p) => [p.target, p.parte ?? null, p.seccion.section_type]), [
+    ['product_description', null, 'product_description'],
+    ['product_specs', 'especificaciones', 'product_description'],
+    ['product_shipping', null, 'product_shipping'],
+    ['product_reviews', null, 'product_reviews'],
+  ], 'Especificaciones elegida sin su bloque: la tabla de la descripción')
+  const sinDesc = tocadas.map((s) => (s.section_type === 'product_anchor_nav' ? sec(s.id, s.section_type, { items: cuatro.filter((i) => i.target !== 'product_description') }) : s))
+  igual(ficha.planPestanasFicha(sinDesc).items.map((p) => p.target), ['product_shipping', 'product_reviews'], 'sin la descripción en las pestañas, no hay quien pinte la parte')
+
+  // 5e. Render (react-dom/server): lo guardado hoy = HEAD; cada forma pinta todo una sola vez.
+  const { register } = await import('node:module')
+  const { execFileSync } = await import('node:child_process')
+  const base = {}
+  for (const ruta of [
+    'components/sections/product-detail/ProductDescription.tsx',
+    'components/sections/product-detail/NavAnclas.tsx',
+    'components/sections/product-detail/PestanasFicha.tsx',
+    'components/sections/product-detail/anclasFicha.ts',
+    'lib/website/v2/seccionesFicha.ts',
+  ]) {
+    base[ruta] = execFileSync('git', ['show', `HEAD:${ruta}`], { cwd: ROOT, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 })
+  }
+  register(pathToFileURL(join(ROOT, 'scripts/verify-categoria-plantilla.cargador.mjs')).href, import.meta.url, { data: { root: ROOT, base } })
+  const React = (await import('react')).default
+  const { renderToStaticMarkup } = await import('react-dom/server')
+  const url = (ruta) => pathToFileURL(join(ROOT, ruta)).href
+  const [descA, descB, navA, navB] = await Promise.all([
+    import(url('components/sections/product-detail/ProductDescription.tsx')),
+    import(`${url('components/sections/product-detail/ProductDescription.tsx')}?base`),
+    import(url('components/sections/product-detail/NavAnclas.tsx')),
+    import(`${url('components/sections/product-detail/NavAnclas.tsx')}?base`),
+  ])
+  const html = (Comp, props) => renderToStaticMarkup(React.createElement(Comp, props))
+  const largo = Array.from({ length: 9 }, (_, i) => `Párrafo ${i + 1} de la descripción con detalles del producto.`).join('\n')
+  const product = { id: 1, description: largo, brand: 'Marca X', reference: 'REF-1', weight_kg: 2, specifications: [{ nombre: 'Voltaje', valor: '110 V' }] }
+  const datos = (extra = {}) => ({ product, categoriaFicha: { name: 'Hogar' }, faqFicha: [{ question: '¿Garantía?', answer: 'Un año.' }], filasEnvio: null, ...extra })
+  const veces = (texto, aguja) => texto.split(aguja).length - 1
+  const todas = ['descripcion', 'especificaciones', 'envio', 'preguntas']
+
+  // Sin «Pestañas de la ficha»: las 4 formas, idénticas a HEAD (nada cambia).
+  const contenidos = [{}, { description_style: 'ver_mas', parts: todas, lines_before_more: 5 }]
+  for (const e of sf.ESTILOS_DESCRIPCION) contenidos.push({ description_style: e, parts: todas })
+  for (const c of contenidos) {
+    igual(html(descA.ProductDescription, { content: c, data: datos() }), html(descB.ProductDescription, { content: c, data: datos() }), `sin pestañas, ${JSON.stringify(c)}: igual que HEAD`)
+  }
+  const marcas = { ver_mas: 'data-descripcion="ver_mas"', tabla: 'data-descripcion="tabla"', pestanas: 'data-descripcion-pestanas', acordeon: 'data-descripcion-acordeon' }
+  for (const e of sf.ESTILOS_DESCRIPCION) {
+    const a = html(descA.ProductDescription, { content: { description_style: e, parts: todas }, data: datos() })
+    check(a.includes(marcas[e]) && a.includes('Marca X') && a.includes('Un año.') && a.includes('Párrafo 1'), `sin pestañas, «${e}»: su forma con las cuatro partes`)
+  }
+
+  // Con pestañas y lo guardado hoy (sin tabs_style): la pestaña «Descripción» igual que HEAD.
+  for (const c of [{}, { parts: ['descripcion', 'preguntas'], description_style: 'ver_mas' }, { description_style: 'tabla' }, { description_style: 'pestanas' }, { description_style: 'acordeon', lines_before_more: 3 }]) {
+    igual(
+      html(descA.ProductDescription, { content: c, data: datos({ enPestanaFicha: true, presentacionFicha: 'pestanas' }) }),
+      html(descB.ProductDescription, { content: c, data: datos({ enPestanaFicha: true }) }),
+      `con pestañas, ${JSON.stringify(c)}: la pestaña Descripción igual que HEAD`,
+    )
+  }
+  // Texto con «Ver más» y Acordeón: el texto con «Ver más» (líneas elegidas), sin tabla repetida.
+  for (const presentacion of ['ver_mas', 'acordeon']) {
+    const a = html(descA.ProductDescription, { content: { tabs_style: presentacion, description_style: 'tabla', lines_before_more: 3 }, data: datos({ enPestanaFicha: true, presentacionFicha: presentacion }) })
+    check(a.includes('Ver más') && a.includes('max-height:4.9') && !a.includes('data-ficha-tabla'), `con pestañas, «${presentacion}»: texto con «Ver más» a las líneas elegidas y la tabla en su propia parte`)
+  }
+  // Ficha en tabla: texto a la izquierda, tabla a la derecha (con su título); sin la parte, solo texto.
+  {
+    const a = html(descA.ProductDescription, { content: { tabs_style: 'tabla' }, data: datos({ enPestanaFicha: true, presentacionFicha: 'tabla', tituloFicha: 'Descripción', tablaFicha: { titulo: 'Características' } }) })
+    check(a.includes('data-descripcion="ficha-tabla"') && a.includes('lg:grid-cols-2') && a.includes('>Descripción</h2>') && a.includes('>Características</h2>'), '«Ficha en tabla» con pestañas: texto y tabla con sus títulos')
+    check(a.includes('Marca X') && a.includes('REF-1') && a.includes('Hogar') && a.includes('110 V') && a.indexOf('Párrafo 1') < a.indexOf('data-ficha-tabla'), '«Ficha en tabla»: marca, referencia, categoría y especificaciones a la derecha')
+    check(!a.includes('Ver más'), '«Ficha en tabla»: el texto completo (sin «Ver más»)')
+    const b = html(descA.ProductDescription, { content: { tabs_style: 'tabla' }, data: datos({ enPestanaFicha: true, presentacionFicha: 'tabla', tituloFicha: 'Descripción', tablaFicha: null }) })
+    check(!b.includes('data-ficha-tabla') && b.includes('Párrafo 9') && !b.includes('lg:grid-cols-2'), '«Ficha en tabla» sin Especificaciones entre las partes: solo el texto, a todo el ancho')
+  }
+  // Pestaña sin su bloque: la parte de la descripción.
+  {
+    const a = html(descA.ProductDescription, { content: {}, data: datos({ enPestanaFicha: true, parteFicha: 'especificaciones' }) })
+    check(a.includes('data-descripcion-parte="especificaciones"') && a.includes('110 V') && !a.includes('Párrafo 1'), 'Especificaciones sin su bloque: la tabla de la descripción, sin repetir el texto')
+    const e = html(descA.ProductDescription, { content: {}, data: datos({ enPestanaFicha: true, parteFicha: 'envio' }) })
+    check(e.includes('data-descripcion-parte="envio"') && e.includes('Tiempo de entrega'), 'Envío sin su bloque: las líneas de envío de la descripción')
+  }
+
+  // El bloque «Pestañas de la ficha»: sin presentación, igual que HEAD; con cada forma, todas las
+  // pestañas una sola vez (en el servidor, apiladas con su título hasta hidratar).
+  const items = [
+    { id: 'product_description', titulo: 'Descripción', contenido: React.createElement('p', null, 'TEXTO-D') },
+    { id: 'product_specs', titulo: 'Características', contenido: React.createElement('p', null, 'TEXTO-C') },
+    { id: 'product_shipping', titulo: 'Envío y devoluciones', contenido: React.createElement('p', null, 'TEXTO-E') },
+  ]
+  igual(
+    html(navA.NavAnclas, { content: {}, data: { pestanasFicha: { items, resenas: null, presentacion: null } } }),
+    html(navB.NavAnclas, { content: {}, data: { pestanasFicha: { items, resenas: null } } }),
+    'bloque de pestañas sin presentación: igual que HEAD',
+  )
+  for (const estilo of ['pestanas', 'acordeon', 'apiladas']) {
+    const a = html(navA.NavAnclas, { content: {}, data: { pestanasFicha: { items, resenas: null, presentacion: { estilo } } } })
+    check(['TEXTO-D', 'TEXTO-C', 'TEXTO-E', '>Características<'].every((t) => veces(a, t) === 1), `bloque de pestañas «${estilo}»: cada parte una sola vez`)
+  }
+  const sinT = html(navA.NavAnclas, { content: {}, data: { pestanasFicha: { items: items.map((i, n) => (n === 0 ? { ...i, sinTitulo: true } : i)), resenas: null, presentacion: { estilo: 'apiladas' } } } })
+  check(/<h2 hidden=""[^>]*>Descripción<\/h2>/.test(sinT) && veces(sinT, 'TEXTO-D') === 1, '«Ficha en tabla»: el bloque de texto y tabla sin el título encima (trae los suyos)')
+
+  const renderer = await fuente('components/sections/product-detail/ProductDetailRenderer.tsx')
+  check(renderer.includes("const presentacion: EstiloDescripcion = opcionesDescripcion?.estiloEnPestanas ?? 'pestanas'"), 'el estilo de la descripción decide la presentación (sin clave, pestañas)')
+  check(renderer.includes("const itemTabla = presentacion === 'tabla' ? planPestanas?.items.find((i) => i.target === 'product_specs') ?? null : null") && renderer.includes('.filter((i) => i !== itemTabla)'), '«Ficha en tabla»: la pestaña de especificaciones pasa a la tabla (no se repite)')
+  check(renderer.includes("i.target === 'product_shipping' && !i.parte"), 'una pestaña pintada por la descripción no saca el bloque de envío de su sitio')
+}
+
 if (fallos.length > 0) {
   console.error(`✗ verify-pestanas-ficha: ${fallos.length} de ${total} fallaron`)
   for (const f of fallos) console.error(`  - ${f}`)
   process.exit(1)
 }
-console.log(`✓ verify-pestanas-ficha: ${total} comprobaciones (qué pestañas aparecen, primera abierta, #… → pestaña, teclado, sin JavaScript apiladas, contrato, envío, fuente)`)
+console.log(`✓ verify-pestanas-ficha: ${total} comprobaciones (qué pestañas aparecen, primera abierta, #… → pestaña, teclado, sin JavaScript apiladas, contrato, envío, fuente, descripción × pestañas: 4 formas)`)

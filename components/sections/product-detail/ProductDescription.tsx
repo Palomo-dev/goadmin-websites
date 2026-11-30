@@ -12,6 +12,7 @@ import {
   PX_TEXTO,
   leerFilasPropias,
   leerOpcionesDescripcion,
+  type EstiloDescripcion,
   type FilaFicha,
   type OpcionesDescripcion,
   type ParteDescripcion,
@@ -35,6 +36,17 @@ interface ProductDescriptionProps {
     filasEnvio?: FilaEnvioFicha[] | null
     /** Dentro de la pestaña «Descripción» de la ficha (PestanasFicha). */
     enPestanaFicha?: boolean
+    /**
+     * Con «Pestañas de la ficha»: cómo se presenta el bloque de información (`tabs_style`). Sin él,
+     * pestañas (lo de siempre).
+     */
+    presentacionFicha?: EstiloDescripcion
+    /** «Ficha en tabla» con pestañas: la tabla va a la derecha con este título (sin ella, solo el texto). */
+    tablaFicha?: { titulo: string } | null
+    /** «Ficha en tabla» con pestañas: título del texto (el nombre de su pestaña). */
+    tituloFicha?: string
+    /** La pestaña es una parte de la descripción (la página no tiene el bloque de esa pestaña). */
+    parteFicha?: 'especificaciones' | 'envio'
   }
 }
 
@@ -53,9 +65,11 @@ export function ProductDescription({ content, primaryColor = '#3B82F6', data }: 
   const product = data?.product
   const opciones = useMemo(() => leerOpcionesDescripcion(content as Record<string, unknown>), [content])
   if (data?.enPestanaFicha === true) {
-    return product
-      ? <DescripcionEnPestana o={opciones} product={product} categoria={data?.categoriaFicha?.name ?? null} faq={data?.faqFicha ?? null} primaryColor={primaryColor} envio={data?.filasEnvio ?? null} />
-      : null
+    if (!product) return null
+    const comunes = { o: opciones, product, categoria: data?.categoriaFicha?.name ?? null, faq: data?.faqFicha ?? null, primaryColor, envio: data?.filasEnvio ?? null }
+    if (data.parteFicha) return <ParteEnPestana {...comunes} parte={data.parteFicha} />
+    if (data.presentacionFicha === 'tabla') return <DescripcionEnTablaFicha {...comunes} tabla={data.tablaFicha ?? null} titulo={data.tituloFicha ?? opciones.titulos.descripcion} />
+    return <DescripcionEnPestana {...comunes} presentacion={data.presentacionFicha ?? 'pestanas'} />
   } else {
     // Fuera de las pestañas de la ficha: lo de siempre.
   }
@@ -130,8 +144,10 @@ interface PropsConOpciones {
  * pestañas dentro de pestañas y se ven como «Texto con Ver más». Sin nada que mostrar, nada (y la
  * pestaña no aparece).
  */
-function DescripcionEnPestana({ o, product, categoria, faq, envio }: PropsConOpciones) {
-  const enTabla = o.estilo === 'tabla'
+function DescripcionEnPestana({ o, product, categoria, faq, envio, presentacion }: PropsConOpciones & { presentacion: EstiloDescripcion }) {
+  // Con la presentación de siempre (pestañas), «Ficha en tabla» guardado pone texto y tabla en la
+  // pestaña, como hasta hoy. En Acordeón y Texto con «Ver más», la tabla es su propia parte.
+  const enTabla = presentacion === 'pestanas' && o.estilo === 'tabla'
   const opciones = useMemo<OpcionesDescripcion>(
     () => ({
       ...o,
@@ -177,6 +193,50 @@ function DescripcionEnPestana({ o, product, categoria, faq, envio }: PropsConOpc
       )}
     </div>
   )
+}
+
+/**
+ * «Ficha en tabla» con «Pestañas de la ficha»: el texto a la izquierda y la tabla de la ficha
+ * (marca, referencia, categoría, especificaciones…) a la derecha, cada uno con su título; envío,
+ * preguntas y reseñas van debajo, apilados (los pinta el bloque de pestañas). Sin la parte
+ * Especificaciones entre las pestañas, solo el texto.
+ */
+function DescripcionEnTablaFicha({ o, product, categoria, faq, envio, tabla, titulo }: PropsConOpciones & { tabla: { titulo: string } | null; titulo: string }) {
+  const opciones = useMemo<OpcionesDescripcion>(
+    () => ({ ...o, estilo: 'tabla', partes: tabla ? ['descripcion', 'especificaciones'] : ['descripcion'] }),
+    [o, tabla],
+  )
+  const partes = usePartes(opciones, product, categoria, faq, envio)
+  const conTexto = partes.lista.includes('descripcion')
+  const conTabla = partes.lista.includes('especificaciones')
+  if (!conTexto && !conTabla) return null
+  return (
+    <div className={`grid gap-8 ${conTexto && conTabla ? 'lg:grid-cols-2' : ''}`} data-descripcion="ficha-tabla">
+      {conTexto && (
+        <section>
+          <h2 className="mb-3 text-xl font-semibold text-gray-900 dark:text-white">{titulo}</h2>
+          {partes.cuerpo('descripcion', false)}
+        </section>
+      )}
+      {conTabla && tabla && (
+        <section>
+          <h2 className="mb-3 text-xl font-semibold text-gray-900 dark:text-white">{tabla.titulo}</h2>
+          {partes.tabla}
+        </section>
+      )}
+    </div>
+  )
+}
+
+/**
+ * Una pestaña elegida cuyo bloque no está en la página: la pinta la descripción con esa parte
+ * suya (la tabla de la ficha o las líneas de envío). Sin datos, nada (y la pestaña no aparece).
+ */
+function ParteEnPestana({ o, product, categoria, faq, envio, parte }: PropsConOpciones & { parte: 'especificaciones' | 'envio' }) {
+  const opciones = useMemo<OpcionesDescripcion>(() => ({ ...o, partes: [parte] }), [o, parte])
+  const partes = usePartes(opciones, product, categoria, faq, envio)
+  if (!partes.lista.includes(parte)) return null
+  return <div className={parte === 'envio' ? partes.ancho : 'max-w-[760px]'} data-descripcion-parte={parte}>{partes.cuerpo(parte, false)}</div>
 }
 
 /** Partes con contenido y el cuerpo de cada una (lo comparten todos los estilos). */

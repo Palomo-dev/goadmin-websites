@@ -130,6 +130,18 @@ export interface PestanaPlan<T> {
   label: string
   target: DestinoPestanaFicha
   seccion: T
+  /**
+   * La pestaña la pinta la descripción con esta parte suya: se eligió en las pestañas (o en
+   * «Partes que se muestran») y la página no tiene el bloque propio (p. ej. sin «Especificaciones»,
+   * la tabla de la descripción). Ausente: la pinta su bloque.
+   */
+  parte?: 'especificaciones' | 'envio'
+}
+
+/** Pestañas que, sin su bloque en la página, puede pintar la descripción con una parte suya. */
+const PARTE_SIN_BLOQUE: Partial<Record<DestinoPestanaFicha, 'especificaciones' | 'envio'>> = {
+  product_specs: 'especificaciones',
+  product_shipping: 'envio',
 }
 
 export interface PlanPestanasFicha<T> {
@@ -167,10 +179,20 @@ export function planPestanasFicha<T extends { section_type: string; content?: un
   // Pestañas sin tocar: el título propio del bloque, si lo tiene, pone el nombre de su pestaña.
   const tocadas = Array.isArray(contenido.items) && contenido.items.length > 0
   const plan: PestanaPlan<T>[] = []
+  // Pestañas elegidas a mano (o desde «Partes que se muestran»): si la página no tiene el bloque de
+  // la pestaña pero la descripción va en las pestañas, la descripción pinta esa parte. Con las
+  // pestañas de fábrica, no (una plantilla sin envío sigue sin pestaña de envío).
+  const descripcion = tocadas && items.some((i) => i.target === 'product_description')
+    ? visibles.find((s) => s.section_type === 'product_description') ?? null
+    : null
   for (const item of items) {
     if (!esDestinoPestanaFicha(item.target)) continue
     const seccion = visibles.find((s) => s.section_type === item.target)
-    if (!seccion) continue
+    if (!seccion) {
+      const parte = PARTE_SIN_BLOQUE[item.target]
+      if (descripcion && parte) plan.push({ label: item.label, target: item.target, seccion: descripcion, parte })
+      continue
+    }
     const label = (tocadas ? null : tituloPropioBloque(item.target, contenidoDe(seccion))) ?? item.label
     plan.push({ label, target: item.target, seccion })
   }

@@ -53,8 +53,12 @@ export interface EntradaModo {
   escritorio: boolean
   /** Qué hacer en el celular. */
   celular: 'acordeon' | 'pestanas'
-  /** `acordeon` = acordeón también en el computador (estilo «Acordeón» de la descripción). */
-  estilo?: 'pestanas' | 'acordeon'
+  /**
+   * `acordeon` = acordeón también en el computador (estilo «Acordeón» de la descripción).
+   * `apiladas` = una debajo de otra con su título, en todas las pantallas (estilos «Texto con Ver
+   * más» y «Ficha en tabla» con «Pestañas de la ficha»).
+   */
+  estilo?: 'pestanas' | 'acordeon' | 'apiladas'
 }
 
 /**
@@ -62,7 +66,7 @@ export interface EntradaModo {
  * con su título). Si no, acordeón o pestañas según la pantalla y lo elegido en el editor.
  */
 export function modoPestanas(e: EntradaModo): ModoPestanas {
-  if (!e.hidratado || e.cantidad <= 1) return 'apiladas'
+  if (!e.hidratado || e.cantidad <= 1 || e.estilo === 'apiladas') return 'apiladas'
   if (e.estilo === 'acordeon') return 'acordeon'
   if (e.escritorio) return 'pestanas'
   return e.celular === 'acordeon' ? 'acordeon' : 'pestanas'
