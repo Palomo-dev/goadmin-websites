@@ -2,9 +2,10 @@
  * Corrida diaria del correo «¿Qué te pareció tu compra?» (cron `/api/cron/pedir-resena`, pg_cron
  * `pedir-resena-sitio` → `fn_websites_cron_post`, 10:00 de Colombia).
  *
- * 1. Tiendas con `website_settings.reviews_request_enabled = true`. Las tiendas anteriores al
- *    2026-11-25 lo tienen en NULL (apagado) hasta que su dueño lo encienda; las nuevas nacen con
- *    true (DEFAULT de la columna, migración 20261125060000 del ERP).
+ * 1. Tiendas con `website_settings.reviews_request_enabled = true` y, desde la decisión 8
+ *    (2026-11-25), las que nunca lo guardaron (NULL) si su origen de reseñas incluye reales: a
+ *    esas les sale 24 h después de entregado y una sola vez (`leerAjustesResenas`). «Solo
+ *    ejemplos» no pide reseñas. Un pedido devuelto (pago reembolsado) tampoco.
  * 2. Por tienda: pedidos del sitio entregados en la ventana (`pedirResena.ts`), sin solicitud y sin
  *    baja del correo. Reclamo = INSERT en `product_review_requests` (UNIQUE por pedido): si otra
  *    corrida ya lo reclamó, 23505 y se salta. Luego se envía y se anota `sent_at`.
@@ -109,7 +110,7 @@ async function enviarUno(
     logoUrl: marca.logoUrl,
     color: marca.color,
     dominios: marca.dominios,
-    respaldo: correoRespaldoTiendas(),
+    respaldo: correoRespaldoTiendas(marca.nombre),
   })
   const correo = armarCorreoPedirResena({
     sobre,
@@ -139,11 +140,14 @@ export async function procesarPedirResenas(supabase: object, ahora: Date = new D
   const { data: filas, error } = await sb
     .from('website_settings')
     .select(`organization_id, ${COLUMNAS_AJUSTES_RESENAS}`)
-    .eq('reviews_request_enabled', true)
+    .or('reviews_request_enabled.eq.true,and(reviews_request_enabled.is.null,reviews_default_source.in.(real,mixed,auto))')
     .is('branch_id', null)
   if (error) throw new Error(`No se pudieron leer los ajustes: ${error.message}`)
   const tiendas = new Map<number, AjustesResenas>()
-  for (const f of (filas ?? []) as Record<string, unknown>[]) tiendas.set(Number(f.organization_id), leerAjustesResenas(f))
+  for (const f of (filas ?? []) as Record<string, unknown>[]) {
+    const ajustes = leerAjustesResenas(f)
+    if (ajustes.correo.activo) tiendas.set(Number(f.organization_id), ajustes)
+  }
   r.tiendas = tiendas.size
   if (tiendas.size === 0) return r
 
@@ -172,6 +176,7 @@ export async function procesarPedirResenas(supabase: object, ahora: Date = new D
         .eq('organization_id', org)
         .eq('status', 'delivered')
         .eq('source', 'website')
+        .neq('payment_status', 'refunded')
         .gte('delivered_at', rango.desde)
         .lte('delivered_at', rango.hasta)
         .order('delivered_at', { ascending: true })

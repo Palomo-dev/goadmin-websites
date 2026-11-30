@@ -85,6 +85,9 @@ export const COPIAS = [
   ['lib/website/v2/contrato/paginaMembresias.ts', 'src/lib/website/contrato/paginaMembresias.ts'],
   // Formulario del checkout (Parte F): el ERP lo configura y la tienda lo pinta y lo valida con la misma regla.
   ['lib/website/formularioCheckout.ts', 'src/lib/website/formularioCheckout.ts'],
+  // Correos al comprador (Figma 3316:304603): plantilla única de los avisos del pedido, la misma en
+  // los correos que manda el ERP (estados, Logística) y los que manda la tienda (recibido, pago).
+  ['lib/email/plantillaComprador.ts', 'src/lib/correo/plantillaComprador.ts'],
 ]
 
 /**

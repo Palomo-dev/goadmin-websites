@@ -6,8 +6,12 @@
  * tienda; la dirección es la del dominio verificado de la tienda (`email_domains`, ver
  * `resolverRemitente`) y, si no tiene, la de respaldo que devuelve esta función.
  *
- * - `CORREO_RESPALDO_TIENDAS` (Vercel, proyecto de la tienda): dirección de un dominio neutro, sin
- *   marca, verificado en Resend (p. ej. `pedidos@<dominio-neutro>`). Admite `Nombre <correo>`: el
+ * - `EMAIL_DOMINIO_TIENDAS` (Vercel, proyecto de la tienda y del ERP; opción A del Figma
+ *   3316:304601): dominio neutro de la plataforma, sin la palabra de la marca, verificado en Resend.
+ *   Cada tienda sale con su buzón: «Tienda Ejemplo» → `tienda-ejemplo@<dominio>`
+ *   (`buzonNeutroTienda` de la plantilla compartida con el ERP).
+ * - `CORREO_RESPALDO_TIENDAS`: una sola dirección de un dominio neutro para todas (p. ej.
+ *   `pedidos@<dominio-neutro>`), si no hay `EMAIL_DOMINIO_TIENDAS`. Admite `Nombre <correo>`: el
  *   nombre se descarta, el visible es el de la tienda.
  * - Mientras no exista: la dirección de siempre (`RESEND_FROM_EMAIL` o `pedidos@…` de la
  *   plataforma) para no dejar de enviar los correos de pedidos, con un `console.warn` una vez por
@@ -17,6 +21,7 @@
  */
 
 import { correoValido, resolverRemitente, RESPALDO_LEGADO, type DominioRemitente } from '@/lib/email/marcaCorreoPedido'
+import { buzonNeutroTienda } from '@/lib/email/plantillaComprador'
 
 let avisado = false
 
@@ -27,14 +32,16 @@ export function direccionDe(valor: unknown): string | null {
   return correoValido(m ? m[1] : valor)
 }
 
-/** Dirección de respaldo para tiendas sin dominio verificado. */
-export function correoRespaldoTiendas(): string {
+/** Dirección de respaldo para tiendas sin dominio verificado (con el nombre, su buzón propio). */
+export function correoRespaldoTiendas(nombreTienda?: string | null): string {
+  const buzon = buzonNeutroTienda(nombreTienda ?? '', process.env.EMAIL_DOMINIO_TIENDAS)
+  if (buzon) return buzon
   const propia = direccionDe(process.env.CORREO_RESPALDO_TIENDAS)
   if (propia) return propia
   if (!avisado) {
     avisado = true
     console.warn(
-      '[correo] Falta CORREO_RESPALDO_TIENDAS: las tiendas sin dominio verificado envían desde la dirección de respaldo de la plataforma (con el nombre de la tienda). Configúrala en Vercel con una dirección de un dominio neutro verificado en Resend.',
+      '[correo] Falta EMAIL_DOMINIO_TIENDAS (o CORREO_RESPALDO_TIENDAS): las tiendas sin dominio verificado envían desde la dirección de respaldo de la plataforma (con el nombre de la tienda). Configúrala en Vercel con una dirección de un dominio neutro verificado en Resend.',
     )
   }
   return direccionDe(process.env.RESEND_FROM_EMAIL) ?? RESPALDO_LEGADO
@@ -54,7 +61,7 @@ export function remitenteTienda(entrada: {
     nombre: (entrada.nombre || '').trim(),
     correoTienda: entrada.correoTienda ?? null,
     dominios: entrada.dominios ?? [],
-    respaldo: correoRespaldoTiendas(),
+    respaldo: correoRespaldoTiendas(entrada.nombre),
   })
   return { from: r.from, replyTo: r.replyTo }
 }

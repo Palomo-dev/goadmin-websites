@@ -94,7 +94,17 @@ check(verif.includes("f.status === 'delivered'") && verif.includes(".eq('organiz
 check(verif.includes('enlaceResenaValido(org, e.orderId, e.token) || tokenSeguimientoValido(org, e.orderId, e.trackingToken)'), 'verificarCompra: el id del pedido solo vale con un token firmado')
 check(leerAjustesResenas(null).quienEscribe === 'any' && leerAjustesResenas({ reviews_who_can_write: 'buyers' }).quienEscribe === 'buyers', 'ajustes: NULL = cualquiera; buyers = solo compradores')
 check(leerAjustesResenas({}).moderar === true && leerAjustesResenas({ reviews_auto_approve: true }).moderar === false, 'ajustes: moderar = al revés de auto-aprobar (lo de hoy)')
-check(leerAjustesResenas({}).correo.activo === false && leerAjustesResenas({}).correo.dias === 7, 'ajustes: sin correo por defecto, 7 días')
+// Decisión 8 (2026-11-25): sin ajuste guardado, el correo sale si el origen incluye reseñas reales,
+// 24 h después de entregado y una sola vez; con «Solo ejemplos» (o sin origen), no sale. Lo guardado no cambia.
+check(leerAjustesResenas({}).correo.activo === false, 'ajustes: sin origen (= ejemplos) no se pide reseña')
+check(leerAjustesResenas({ reviews_default_source: 'generated' }).correo.activo === false, 'ajustes: «Solo ejemplos» no pide reseña')
+for (const origen of ['real', 'mixed', 'auto']) {
+  const a = leerAjustesResenas({ reviews_default_source: origen }).correo
+  check(a.activo === true && a.dias === 1 && a.recordatorio === false, `ajustes: sin ajuste y origen ${origen} → prendido, 24 h, una vez`)
+}
+check(leerAjustesResenas({ reviews_default_source: 'real', reviews_request_enabled: false }).correo.activo === false, 'ajustes: apagado a mano sigue apagado')
+const guardado = leerAjustesResenas({ reviews_request_enabled: true }).correo
+check(guardado.activo === true && guardado.dias === 7 && guardado.recordatorio === true, 'ajustes: encendido a mano conserva 7 días y el recordatorio')
 
 // ── 3. Reseñas de ejemplo intactas ──
 const BASE = process.env.BASE_REF || 'HEAD'
@@ -213,10 +223,12 @@ const correo = armarCorreoPedirResena({
 check(!/go ?admin|goadmin|supabase/i.test(correo.html + correo.asunto), 'correo: sin la marca de la plataforma')
 check((correo.html.match(/r=\d"/g) || []).length === 5, 'correo: cinco estrellas con enlace')
 check(correo.html.includes('Café &lt;molido&gt;') && correo.asunto === 'Laura, ¿qué te pareció tu pedido PED-1?', 'correo: escapa el HTML y arma el asunto')
-check(correo.html.includes('No quiero recibir más solicitudes de opinión'), 'correo: baja en el pie')
+check(correo.html.includes('No quiero recibir estas encuestas') && correo.html.includes('https://t.co/api/reviews/baja?s=1&amp;t=2'), 'correo: baja bajo el botón')
+check(correo.text.includes('No quiero recibir estas encuestas: https://t.co/api/reviews/baja?s=1&t=2'), 'correo: la baja también en la versión de texto')
 const proceso = leer('lib/resenas/procesarPedirResenas.ts')
-check(proceso.includes('sobreCorreoPedido(') && proceso.includes('correoRespaldoTiendas()'), 'correo: remitente de la tienda con el respaldo único')
-check(proceso.includes(".eq('reviews_request_enabled', true)"), 'correo: solo tiendas que lo encendieron')
+check(proceso.includes('sobreCorreoPedido(') && proceso.includes('correoRespaldoTiendas(marca.nombre)'), 'correo: remitente de la tienda con el respaldo único')
+check(proceso.includes("reviews_request_enabled.eq.true,and(reviews_request_enabled.is.null,reviews_default_source.in.(real,mixed,auto))") && proceso.includes('if (ajustes.correo.activo)'), 'correo: tiendas que lo encendieron o que nunca lo guardaron y tienen reseñas reales')
+check(proceso.includes(".neq('payment_status', 'refunded')"), 'correo: un pedido devuelto no pide reseña')
 
 if (problemas.length) {
   console.error(`✗ verify-resenas: ${problemas.length} de ${casos} fallaron`)

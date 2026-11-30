@@ -8,10 +8,13 @@
  * | reviews_auto_approve         | moderar antes de publicar                          |
  * | reviews_who_can_write        | cualquier cliente                                  |
  * | reviews_allow_photos         | fotos permitidas                                   |
- * | reviews_request_enabled      | sin correo «¿Qué te pareció tu compra?»; las       |
- * |                              | tiendas nuevas nacen con true (DEFAULT de la BD)   |
- * | reviews_request_days         | 7 días después de entregado                        |
- * | reviews_request_reminder     | un recordatorio                                    |
+ * | reviews_request_enabled      | PRENDIDO si el origen incluye reseñas reales       |
+ * |                              | (decisión 8, 2026-11-25); con «Solo ejemplos», no  |
+ * | reviews_request_days         | 7 días; sin ajuste guardado, 1 día (24 h)          |
+ * | reviews_request_reminder     | un recordatorio; sin ajuste guardado, ninguno      |
+ *
+ * «Sin ajuste guardado» = `reviews_request_enabled` en NULL (la tienda nunca tocó el correo): sale
+ * 24 h después de entregado, una vez por pedido. Las tiendas que lo guardaron no cambian solas.
  *
  * Puro (sin red) salvo `cargarAjustesResenas`. Columnas verificadas por MCP (taqjemqjtumhwptchcxk)
  * el 2026-11-25, migración 20261125013000_resenas_reales_flujo del ERP.
@@ -37,18 +40,27 @@ export const DIAS_CORREO_POR_DEFECTO = 7
 export const MAX_FOTOS_RESENA = 3
 export const MAX_BYTES_FOTO_RESENA = 5 * 1024 * 1024
 
+/** Orígenes que incluyen reseñas reales: el correo por defecto solo sale con uno de estos. */
+export const ORIGENES_CON_REALES = ['real', 'mixed', 'auto'] as const
+
+/** Sin ajuste guardado: 24 h después de entregado y sin recordatorio (una vez por pedido). */
+export const DIAS_CORREO_SIN_AJUSTE = 1
+
 export function leerAjustesResenas(fila: Record<string, unknown> | null | undefined): AjustesResenas {
   const f = fila ?? {}
   const dias = Number(f.reviews_request_days)
+  const origen = esOrigenResenas(f.reviews_default_source) ? f.reviews_default_source : null
+  const sinAjuste = f.reviews_request_enabled == null
+  const conReales = !!origen && (ORIGENES_CON_REALES as readonly string[]).includes(origen)
   return {
-    origenPorDefecto: esOrigenResenas(f.reviews_default_source) ? f.reviews_default_source : null,
+    origenPorDefecto: origen,
     moderar: f.reviews_auto_approve !== true,
     quienEscribe: f.reviews_who_can_write === 'buyers' ? 'buyers' : 'any',
     fotos: f.reviews_allow_photos !== false,
     correo: {
-      activo: f.reviews_request_enabled === true,
-      dias: Number.isInteger(dias) && dias >= 1 && dias <= 30 ? dias : DIAS_CORREO_POR_DEFECTO,
-      recordatorio: f.reviews_request_reminder !== false,
+      activo: f.reviews_request_enabled === true || (sinAjuste && conReales),
+      dias: Number.isInteger(dias) && dias >= 1 && dias <= 30 ? dias : sinAjuste ? DIAS_CORREO_SIN_AJUSTE : DIAS_CORREO_POR_DEFECTO,
+      recordatorio: sinAjuste ? false : f.reviews_request_reminder !== false,
     },
   }
 }

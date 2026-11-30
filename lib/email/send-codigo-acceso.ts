@@ -35,7 +35,7 @@ export async function enviarCodigoAcceso(
       logoUrl: marca.logoUrl,
       color: marca.color,
       dominios: marca.dominios,
-      respaldo: correoRespaldoTiendas(),
+      respaldo: correoRespaldoTiendas(marca.nombre),
     })
     const { asunto, html, texto } = correoCodigoAcceso({ sobre, codigo, proposito, minutos: MINUTOS_VIGENCIA_CODIGO })
     const res = await fetch('https://api.resend.com/emails', {

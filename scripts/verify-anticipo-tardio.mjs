@@ -116,7 +116,7 @@ const datos = {
 }
 const r1 = armarCorreoAnticipoTardio('reactivado', datos, sobre)
 check(r1.asunto === 'Tu pedido WO-1 sigue en pie', '11a: asunto «sigue en pie»')
-check(r1.texto.includes('Hola Laura,') && r1.texto.includes('sigue en pie') && r1.texto.includes('Pagas al recibir: $ 142.000'), '11a: saludo, frase y lo que paga al recibir')
+check(r1.texto.includes('Hola Laura,') && r1.texto.includes('sigue en pie') && r1.texto.includes('Pagas al recibir: $142.000'), '11a: saludo, frase y lo que paga al recibir')
 check(r1.html.includes('Ver mi pedido') && r1.html.includes('Tienda de prueba'), '11a: botón y marca de la tienda')
 const r2 = armarCorreoAnticipoTardio('revisando', datos, sobre)
 check(r2.asunto === 'Recibimos tu pago del pedido WO-1', '12a: asunto «Recibimos tu pago»')
@@ -140,7 +140,7 @@ for (const archivo of ['lib/contraentrega/anticipoTardio.ts', 'lib/contraentrega
   check(!/refund|reembols|anticipo_devolver|\/refund/i.test(f), `${archivo}: no devuelve dinero`)
 }
 const correoFuente = readFileSync(join(ROOT, 'lib/contraentrega/correoAnticipoTardio.ts'), 'utf8')
-check(correoFuente.includes('correoRespaldoTiendas()') && correoFuente.includes('cargarMarcaPedido('), 'correo: marca de la tienda y respaldo sin marca de la plataforma')
+check(correoFuente.includes('correoRespaldoTiendas(') && correoFuente.includes('cargarMarcaPedido('), 'correo: marca de la tienda y respaldo sin marca de la plataforma')
 
 if (problemas.length) {
   console.error(`✗ verify-anticipo-tardio: ${problemas.length} de ${casos} fallaron`)

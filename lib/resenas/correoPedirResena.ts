@@ -11,10 +11,7 @@
  */
 
 import type { SobreCorreoPedido } from '@/lib/email/marcaCorreoPedido'
-
-function escapar(v: string): string {
-  return v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;')
-}
+import { renderizarCorreoComprador } from '@/lib/email/plantillaComprador'
 
 export interface ProductoCorreo {
   nombre: string
@@ -37,68 +34,31 @@ export interface DatosCorreoPedirResena {
   recordatorio: boolean
 }
 
-const ESTRELLA_VACIA = '&#9734;'
-
-export function armarCorreoPedirResena(d: DatosCorreoPedirResena): { asunto: string; html: string } {
-  const tienda = escapar(d.sobre.nombre || 'Tienda')
-  const saludo = d.nombreCliente ? `Hola, ${escapar(d.nombreCliente)}` : 'Hola'
-  const numero = escapar(d.numeroPedido)
+/**
+ * Plantilla única (Figma «Correos al comprador — arreglo» C9, 2026-11-25): misma cabecera, ícono,
+ * botón y pie que los demás avisos del pedido; las estrellas abren el formulario ya lleno. La baja
+ * va bajo el botón y en `List-Unsubscribe`. Versión de texto de los mismos bloques.
+ */
+export function armarCorreoPedirResena(d: DatosCorreoPedirResena): { asunto: string; html: string; text: string } {
+  const tienda = d.sobre.nombre || 'Tienda'
   const asunto = d.recordatorio
     ? `${d.nombreCliente ? `${d.nombreCliente}, ¿` : '¿'}nos cuentas qué te pareció tu pedido ${d.numeroPedido}?`
     : `${d.nombreCliente ? `${d.nombreCliente}, ¿` : '¿'}qué te pareció tu pedido ${d.numeroPedido}?`
-  const color = d.sobre.color
-  const logo = d.sobre.logoUrl
-    ? `<img src="${escapar(d.sobre.logoUrl)}" alt="${tienda}" height="32" style="height:32px;max-width:160px;display:block;border:0;" />`
-    : `<span style="font-size:18px;font-weight:700;color:${d.sobre.texto};">${tienda}</span>`
-
-  const tarjetas = d.productos
-    .map((p) => {
-      const foto = p.foto
-        ? `<img src="${escapar(p.foto)}" alt="" width="48" height="48" style="width:48px;height:48px;border-radius:8px;object-fit:cover;display:block;border:0;" />`
-        : `<span style="display:block;width:48px;height:48px;border-radius:8px;background:#F3F4F6;"></span>`
-      const estrellas = p.estrellas
-        .map((url, i) => `<a href="${escapar(url)}" title="${i + 1} de 5" style="text-decoration:none;font-size:30px;line-height:30px;color:#D1D5DB;padding-right:4px;">${ESTRELLA_VACIA}</a>`)
-        .join('')
-      return `
-        <tr><td style="padding:0 0 12px 0;">
-          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #E5E7EB;border-radius:12px;">
-            <tr><td style="padding:16px;">
-              <table role="presentation" cellpadding="0" cellspacing="0"><tr>
-                <td style="padding-right:12px;">${foto}</td>
-                <td style="font-size:15px;font-weight:600;color:#111827;">${escapar(p.nombre)}</td>
-              </tr></table>
-              <div style="margin-top:12px;">${estrellas}<span style="font-size:12px;color:#6B7280;vertical-align:middle;padding-left:6px;">Toca una estrella</span></div>
-            </td></tr>
-          </table>
-        </td></tr>`
-    })
-    .join('')
-
-  const llego = d.entregado ? `Tu pedido ${numero} llegó el ${escapar(d.entregado)}.` : `Tu pedido ${numero} ya llegó.`
-  const html = `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapar(asunto)}</title></head>
-<body style="margin:0;padding:0;background:#F3F4F6;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;">
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#F3F4F6;padding:24px 12px;">
-    <tr><td align="center">
-      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#FFFFFF;border-radius:16px;overflow:hidden;">
-        <tr><td style="background:${color};padding:18px 24px;">${logo}</td></tr>
-        <tr><td style="padding:28px 24px 8px 24px;">
-          <h1 style="margin:0 0 12px 0;font-size:24px;color:#111827;">${saludo}</h1>
-          <p style="margin:0 0 20px 0;font-size:15px;line-height:22px;color:#374151;">${llego} ¿Qué te pareció? Tu opinión ayuda a otros clientes y a nosotros a mejorar.</p>
-          <table role="presentation" width="100%" cellpadding="0" cellspacing="0">${tarjetas}</table>
-          <p style="margin:8px 0 12px 0;">
-            <a href="${escapar(d.enlaceEscribir)}" style="display:inline-block;background:${color};color:${d.sobre.texto};padding:12px 22px;border-radius:8px;text-decoration:none;font-weight:600;font-size:15px;">Escribir mi opinión</a>
-          </p>
-          <p style="margin:0 0 20px 0;font-size:13px;color:#15803D;">&#10003; Tu opinión saldrá con «Compra verificada».</p>
-        </td></tr>
-        <tr><td style="background:#F9FAFB;padding:16px 24px;font-size:12px;line-height:18px;color:#6B7280;">
-          ${tienda}<br />
-          Te escribimos porque compraste en ${escapar(d.host)}. <a href="${escapar(d.enlaceBaja)}" style="color:#6B7280;">No quiero recibir más solicitudes de opinión</a>.
-        </td></tr>
-      </table>
-    </td></tr>
-  </table>
-</body></html>`
-  return { asunto, html }
+  const llego = d.entregado ? `Tu pedido ${d.numeroPedido} llegó el ${d.entregado}. ` : ''
+  return renderizarCorreoComprador({
+    marca: { nombre: tienda, logoUrl: d.sobre.logoUrl, color: d.sobre.color, sitio: d.host || null },
+    asunto,
+    preencabezado: 'Califica tus productos: toma menos de un minuto.',
+    icono: 'estrella',
+    titulo: '¿Qué te pareció tu compra?',
+    nombreCliente: d.nombreCliente || null,
+    mensaje: `${llego}Tu opinión ayuda a otros compradores de ${tienda}. Toca las estrellas: toma menos de un minuto.`,
+    bloques: [{ tipo: 'calificar', productos: d.productos.map((p) => ({ nombre: p.nombre, foto: p.foto, estrellas: p.estrellas })) }],
+    boton: { texto: 'Escribir mi opinión', url: d.enlaceEscribir },
+    nota: 'Tu opinión sale con «Compra verificada». Te escribimos una sola vez por este pedido.',
+    baja: { texto: 'No quiero recibir estas encuestas', url: d.enlaceBaja },
+    razon: `Te escribimos porque compraste en ${d.host || tienda}.`,
+  })
 }
 
 /** Envía por Resend. Nunca lanza. */
@@ -106,7 +66,7 @@ export async function enviarPorResend(
   apiKey: string,
   sobre: { from: string; replyTo: string | null },
   para: string,
-  correo: { asunto: string; html: string },
+  correo: { asunto: string; html: string; text?: string },
   enlaceBaja: string,
 ): Promise<{ ok: boolean; id: string | null }> {
   try {
@@ -119,6 +79,7 @@ export async function enviarPorResend(
         ...(sobre.replyTo ? { reply_to: sobre.replyTo } : {}),
         subject: correo.asunto,
         html: correo.html,
+        ...(correo.text ? { text: correo.text } : {}),
         headers: { 'List-Unsubscribe': `<${enlaceBaja}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' },
       }),
     })

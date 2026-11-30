@@ -96,7 +96,7 @@ export async function enviarCorreoAnticipoTardio(webOrderId: string, tipo: Corre
       logoUrl: marca.logoUrl,
       color: marca.color,
       dominios: marca.dominios,
-      respaldo: correoRespaldoTiendas(),
+      respaldo: correoRespaldoTiendas(marca.nombre || org?.name || ''),
     })
     const origen = await origenSitio(sb, organizationId)
     const lineas = (Array.isArray(pedido.web_order_items) ? pedido.web_order_items : [])

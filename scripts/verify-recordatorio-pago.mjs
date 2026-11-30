@@ -286,7 +286,8 @@ const corrida = await leer('lib/orders/procesarRecordatoriosPago.ts')
 const envio = await leer('lib/orders/correoRecordatorioPago.ts')
 const registro = await leer('lib/email/registrarCorreoPedido.ts')
 const pedidos = await leer('app/api/orders/route.ts')
-const estado = await leer('lib/email/send-order-status-email.ts')
+// send-order-status-email.ts se retiró el 2026-11-30 (los avisos de estado los manda el ERP con la plantilla única).
+const estado = await leer('lib/email/send-order-status-email.ts').catch(() => '')
 const vercel = JSON.parse(await leer('vercel.json'))
 
 check(!correo.includes('llegó al restaurante'), 'el sobre del correo ya no fija «llegó al restaurante»')

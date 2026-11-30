@@ -339,9 +339,12 @@ check(correo.includes('¡Pago confirmado!'), 'el pago confirmado conserva su tí
 check(correo.includes('Recibimos tu pedido'), 'el pedido recibido conserva su título')
 check(correo.includes('Seguir mi pedido'), 'el botón de seguimiento sigue')
 check(correo.includes('compraPendiente') && correo.includes('textosCorreoCompraPendiente'), 'el pendiente usa los textos nuevos')
-check(correo.includes('!data.compraPendiente && (data.tipoEntrega'), 'el pendiente no anuncia la entrega')
-check(correo.includes('Subtotal (IVA incluido)') && correo.includes('de los cuales IVA:'), 'el IVA incluido se nombra y no se suma otra vez')
-check(correo.includes('impuestoVaIncluido'), 'el correo decide el IVA con la regla pura')
+// 2026-11-30: el correo se arma con la plantilla única (lib/email/plantillaComprador.ts, copia del ERP).
+const plantilla = await readFile(join(ROOT, 'lib/email/plantillaComprador.ts'), 'utf8')
+const bloquePendiente = correo.slice(correo.indexOf('if (data.compraPendiente) {'), correo.indexOf('if (data.recordatorioPago) {'))
+check(bloquePendiente.length > 0 && !bloquePendiente.includes('pedido:'), 'el pendiente no anuncia la entrega')
+check(plantilla.includes("'Subtotal (IVA incluido)'") && plantilla.includes("'de los cuales IVA'") && correo.includes('filasTotales('), 'el IVA incluido se nombra y no se suma otra vez')
+check(plantilla.includes('export function impuestoIncluido(') && correo.includes('filasTotales('), 'el correo decide el IVA con la regla pura')
 check(!correo.includes('customerEmail} para orden'), 'el log no escribe el correo del comprador')
 
 const cron = await readFile(join(ROOT, 'app/api/cron/carritos-abandonados/route.ts'), 'utf8')
@@ -375,7 +378,7 @@ check(
   'sin foto se usa el placeholder https del sitio',
 )
 check(imagen.urlFotoEnCorreo('http://cdn.example/a.jpg', 'https://tienda.example') === 'https://tienda.example/correo/sin-foto.png', 'una foto http no entra al correo')
-check(correo.includes('width="64"') && correo.includes('height="64"') && correo.includes('imageUrl'), 'cada producto del correo lleva imagen con ancho, alto y alt')
+check(plantilla.includes('width="${tam}" height="${tam}"') && plantilla.includes('alt="${escaparHtml(l.nombre)}"') && correo.includes('imageUrl'), 'cada producto del correo lleva imagen con ancho, alto y alt')
 
 const vercel = await readFile(join(ROOT, 'vercel.json'), 'utf8')
 check(!vercel.includes('"/api/cron/carritos-abandonados"'), 'vercel.json no programa la cola: el otro proyecto la duplicaría')
