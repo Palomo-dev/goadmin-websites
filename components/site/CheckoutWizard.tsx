@@ -42,6 +42,8 @@ import { trackMetaPurchase } from '@/components/site/MetaPixelEvents'
 import { abrirBoldDesdeUrl, cargarLibreriaBold, reabrirVentanaBold } from '@/lib/payments/boldCheckoutCliente'
 import { accionAlPagarOtraVez, pedidoEnVentana, type AccionPagarOtraVez, type PedidoEnVentana } from '@/lib/payments/boldVentana'
 import { ventanaDeRespuesta } from '@/lib/payments/ventanaPasarela'
+import { esMetodoMercadoPago, nuevoIntentoPago, pasoTrasRespuesta, rutaResultado } from '@/lib/payments/mercadoPagoEnTienda'
+import { MercadoPagoEnTienda, type PagoEnPagina } from './checkout/MercadoPagoEnTienda'
 import { abrirWompiEnVentana, reabrirVentanaWompi } from '@/lib/payments/wompiVentanaCliente'
 import { aplicarPreciosNuevos, esCuponNoValido, mensajeErrorPedido, mensajePreciosCambiados, preciosCambiados } from '@/lib/checkout/respuesta-pedido'
 import { DetalleContraentrega, MotivoContraentrega, ResumenPagoContraentrega, lineaOpcionContraentrega, textoBotonAnticipo, useContraentrega } from '@/components/site/contraentrega/OpcionContraentrega'
@@ -213,6 +215,11 @@ interface CheckoutWizardProps {
   rutaSeguirPidiendo?: string
   /** Página legal del pie (política de datos): enlace junto a «Recuérdame mi carrito». */
   enlacePoliticas?: string | null
+  /**
+   * Mercado Pago DENTRO de la página (interruptor del ERP prendido y llave pública): la llave PÚBLICA
+   * para el Payment Brick. null/ausente = la redirección a Mercado Pago de siempre.
+   */
+  mercadoPagoEnTienda?: { publicKey: string } | null
 }
 
 // Bold: 'bold_link' es el método del link de pago (el único de Bold que va en la tienda).
@@ -234,7 +241,7 @@ const DEFAULT_SETTINGS: CheckoutSettings = {
   shippingDescription: '',
 }
 
-export function CheckoutWizard({ organizationId, primaryColor, paymentMethods: todosLosMetodos, checkoutSettings, isRestaurant = false, organizationSubdomain, branchId, sedePedido = null, sedesSelector = [], sedeActualId = null, sedePorDefectoId = null, prefijoSede = '', rutaSeguirPidiendo, enlacePoliticas = null }: CheckoutWizardProps) {
+export function CheckoutWizard({ organizationId, primaryColor, paymentMethods: todosLosMetodos, checkoutSettings, isRestaurant = false, organizationSubdomain, branchId, sedePedido = null, sedesSelector = [], sedeActualId = null, sedePorDefectoId = null, prefijoSede = '', rutaSeguirPidiendo, enlacePoliticas = null, mercadoPagoEnTienda = null }: CheckoutWizardProps) {
   const settings = { ...DEFAULT_SETTINGS, ...checkoutSettings }
   const isOnePage = settings.checkoutMode === 'one_page'
   const { formatPrice: fmtPrice, currency: displayCurrency, baseCurrency, loading } = useCurrency()
@@ -378,6 +385,15 @@ export function CheckoutWizard({ organizationId, primaryColor, paymentMethods: t
   // Bold en ventana encima de la tienda: el pedido cuya ventana se abrió. Si el comprador la cierra
   // sin pagar y vuelve a tocar «Pagar» sin cambiar nada, se cobra ESE pedido (lib/payments/boldVentana.ts).
   const pedidoVentanaRef = useRef<PedidoEnVentana | null>(null)
+  // Mercado Pago dentro de la página (lib/payments/mercadoPagoEnTienda.ts): `mpFallo` = el Brick no
+  // cargó o el servidor pidió redirigir (vuelve el botón de siempre); `mpMonto` = el total real del
+  // pedido si el servidor dijo que era otro; `rechazoEnPagina` = el aviso de pago rechazado sin salir
+  // del checkout; `mpReintentoAbierto` = el Brick otra vez sobre el MISMO pedido rechazado.
+  const [mpFallo, setMpFallo] = useState(false)
+  const [mpMonto, setMpMonto] = useState<number | null>(null)
+  const [mpAviso, setMpAviso] = useState<string | null>(null)
+  const [rechazoEnPagina, setRechazoEnPagina] = useState(false)
+  const [mpReintentoAbierto, setMpReintentoAbierto] = useState(false)
 
   // Lo que llega de fuera (navegador, sesión, chat) a firstName/lastName se pinta en el campo único.
   useEffect(() => {
@@ -691,6 +707,13 @@ export function CheckoutWizard({ organizationId, primaryColor, paymentMethods: t
         : 'Tu dirección está fuera de nuestras zonas de domicilio. Elige otra dirección, transportadora o recoger.')
     : null
   const total = subtotal + tax + shipping + tipAmount - couponDiscount - promoDiscount
+  // Mercado Pago dentro de la página: con el interruptor del ERP prendido, Mercado Pago elegido y el
+  // Brick sin fallar. Si cambia el total del carrito, se olvida el total que dio el servidor.
+  const mpEnTienda = !!mercadoPagoEnTienda && !mpFallo && esMetodoMercadoPago(paymentMethod)
+  useEffect(() => {
+    setMpMonto(null)
+    setMpAviso(null)
+  }, [total])
   // Contraentrega con condiciones (lib/contraentrega): lo que pinta la opción «Efectivo» a domicilio.
   // Sin condiciones en la sede, `ce.estado` es null y el checkout queda como hoy.
   const ce = useContraentrega({
@@ -1040,7 +1063,9 @@ export function CheckoutWizard({ organizationId, primaryColor, paymentMethods: t
     }
   }
 
-  const handleSubmit = async (e?: React.FormEvent) => {
+  // `mpPago`: el «Pagar» del Payment Brick de Mercado Pago (dentro de la página). Sin él, lo de siempre.
+  // Con él devuelve true si la página sigue (resultado o banco) y false si el Brick deja intentar de nuevo.
+  const handleSubmit = async (e?: React.FormEvent, mpPago?: PagoEnPagina): Promise<boolean | void> => {
     if (e) e.preventDefault()
     // Fuera de cobertura o bajo el mínimo de la zona: el servidor también lo rechaza (422).
     if (bloqueoZona) {
@@ -1135,6 +1160,18 @@ export function CheckoutWizard({ organizationId, primaryColor, paymentMethods: t
       if (promoDiscount > 0) {
         orderPayload.promoDiscount = promoDiscount
         orderPayload.promotionIds = appliedPromotions.map(p => p.id)
+      }
+
+      // Mercado Pago dentro de la página: con los mismos datos (menos de 25 min) se cobra el MISMO
+      // pedido que ya se creó (rechazado, total corregido, Bold o Wompi cerrados sin pagar); nunca otro.
+      if (mpPago) {
+        const previo = pedidoVentanaRef.current
+        if (previo && !previo.anticipo && accionAlPagarOtraVez(previo, orderPayload, true, Date.now()).tipo !== 'nuevo') {
+          pedidoVentanaRef.current = { ...previo, metodo: paymentMethod, referencia: previo.orderNumber }
+          return await cobrarMpEnTienda({ orderNumber: previo.orderNumber, trackingToken: previo.trackingToken, gateway: paymentMethod, montoVisto: mpMonto ?? total }, mpPago)
+        } else {
+          // Sin pedido abierto o con datos cambiados: el pedido nuevo de siempre (abajo).
+        }
       }
 
       // Bold en ventana: el comprador la cerró sin pagar y vuelve a tocar «Pagar». Con los mismos datos
@@ -1251,7 +1288,23 @@ export function CheckoutWizard({ organizationId, primaryColor, paymentMethods: t
       const selectedMethod = availableMethods.find(m => m.code === paymentMethod)
       const isOnlineGateway = selectedMethod?.type === 'gateway'
 
-      if (isOnlineGateway) {
+      if (isOnlineGateway && mpPago) {
+        // Mercado Pago dentro de la página: el pedido queda recordado (para «Intentar de nuevo» y por si
+        // el pago no se aprueba) y lo cobra /api/checkout/mercadopago/pago con el monto del pedido. El
+        // carrito se vacía solo cuando la página se va (aprobado, Efecty o banco).
+        const tokenPedido = typeof orderData.trackingToken === 'string' ? orderData.trackingToken : null
+        guardarPedidoPendiente(window.localStorage, organizationSubdomain || '', {
+          orderNumber: createdOrderNumber,
+          trackingToken: tokenPedido,
+          gateway: paymentMethod,
+          total: fmtPrice(total),
+          cartKey: getCartKey(organizationSubdomain || '', branchId),
+          carrito: cartItems,
+          guardadoEn: Date.now(),
+        })
+        pedidoVentanaRef.current = pedidoEnVentana({ ventana: { referencia: createdOrderNumber }, payload: orderPayload, orderNumber: createdOrderNumber, orderId: orderData.orderId, trackingToken: orderData.trackingToken, anticipo: false, ahora: Date.now() })
+        return await cobrarMpEnTienda({ orderNumber: createdOrderNumber, trackingToken: tokenPedido, gateway: paymentMethod, montoVisto: mpMonto ?? total }, mpPago)
+      } else if (isOnlineGateway) {
         const initRes = await fetch('/api/checkout/init', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -1386,11 +1439,107 @@ export function CheckoutWizard({ organizationId, primaryColor, paymentMethods: t
     }
   }
 
+  // Mercado Pago dentro de la página: el servidor crea el pago del pedido (/api/checkout/mercadopago/
+  // pago, monto del pedido) y la página sigue según la respuesta (lib/payments/mercadoPagoEnTienda.ts
+  // `pasoTrasRespuesta`). La confirmación sigue saliendo del webhook y de /checkout/resultado.
+  const cobrarMpEnTienda = async (
+    pedido: { orderNumber: string; trackingToken: string | null; gateway: string; montoVisto: number },
+    pago: PagoEnPagina,
+  ): Promise<boolean> => {
+    setMpAviso(null)
+    setPaymentError(null)
+    let ok = false
+    let datos: unknown = null
+    try {
+      const res = await fetch('/api/checkout/mercadopago/pago', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          orderNumber: pedido.orderNumber,
+          gateway: pedido.gateway,
+          medio: pago.medio,
+          formData: pago.formData,
+          intento: nuevoIntentoPago(),
+          montoVisto: pedido.montoVisto,
+          ...(pedido.trackingToken ? { t: pedido.trackingToken } : {}),
+        }),
+      })
+      ok = res.ok
+      datos = await res.json().catch(() => null)
+    } catch {
+      setMpAviso('Error de conexión. Intenta de nuevo.')
+      return false
+    }
+    const paso = pasoTrasRespuesta(ok, datos as Record<string, unknown> | null)
+    // La página se va (resultado o banco): el carrito ya es un pedido, como al redirigir.
+    const vaciarCarrito = () => {
+      localStorage.removeItem(getCartKey(organizationSubdomain || '', branchId))
+      window.dispatchEvent(new CustomEvent('cart-updated'))
+      if (orderType === 'dine_in') limpiarMesa(organizationSubdomain || '')
+    }
+    if (paso.tipo === 'resultado') {
+      vaciarCarrito()
+      window.location.href = `${window.location.origin}${rutaResultado(pedido.orderNumber, paso)}`
+      return true
+    } else if (paso.tipo === 'banco') {
+      vaciarCarrito()
+      window.location.href = paso.url
+      return true
+    } else if (paso.tipo === 'rechazado') {
+      // El aviso de siempre («Intentar de nuevo» y «Pagar con otro método») sobre el MISMO pedido.
+      setReintento({ orderNumber: pedido.orderNumber, gateway: pedido.gateway, total: pedido.montoVisto, trackingToken: pedido.trackingToken })
+      setRechazoEnPagina(true)
+      setMpReintentoAbierto(false)
+      setErrorReintento(null)
+      setStep(3)
+      window.scrollTo({ top: 0, behavior: 'smooth' })
+      return true
+    } else if (paso.tipo === 'monto') {
+      setMpMonto(paso.total)
+      setMpAviso(`El total de tu pedido es ${fmtPrice(paso.total)} (lo calculó la tienda con tu entrega y descuentos). Revísalo y vuelve a pagar.`)
+      return false
+    } else if (paso.tipo === 'redirigir') {
+      // Mercado Pago no aceptó el pago dentro de la página: la redirección de siempre, MISMO pedido.
+      setMpFallo(true)
+      try {
+        const res = await fetch('/api/checkout/init', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ orderNumber: pedido.orderNumber, gateway: pedido.gateway, returnUrl: `${window.location.origin}/checkout/resultado`, ...(pedido.trackingToken ? { t: pedido.trackingToken } : {}) }),
+        })
+        const init = await res.json().catch(() => ({}))
+        if (res.ok && typeof init.checkoutUrl === 'string') {
+          vaciarCarrito()
+          window.location.href = init.checkoutUrl
+          return true
+        } else {
+          setPaymentError(typeof init?.error === 'string' ? init.error : 'No pudimos abrir el pago. Intenta de nuevo.')
+          return false
+        }
+      } catch {
+        setPaymentError('Error de conexión. Intenta de nuevo.')
+        return false
+      }
+    } else {
+      setMpAviso(paso.mensaje)
+      return false
+    }
+  }
+
   // Pago rechazado: cobrar OTRA VEZ el mismo pedido pendiente, con la misma pasarela o con otra. La
   // ruta es la de siempre (/api/checkout/init, como «Pagar» en la consulta del pedido): el servidor
   // valida organización, estado y pasarela y es el único que cambia el método del pedido.
   const reintentarPago = async (gateway: string) => {
     if (!reintento) return
+    if (mercadoPagoEnTienda && !mpFallo && esMetodoMercadoPago(gateway)) {
+      // Mercado Pago dentro de la página: el Brick otra vez sobre ESTE pedido (sin redirigir).
+      setErrorReintento(null)
+      setMpReintentoAbierto(true)
+      setTimeout(() => document.getElementById('checkout-mp-reintento')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 0)
+      return
+    } else {
+      // Otra pasarela, o Mercado Pago sin cobro en la página: lo de siempre.
+    }
     setReintentando(gateway)
     setErrorReintento(null)
     try {
@@ -1435,6 +1584,8 @@ export function CheckoutWizard({ organizationId, primaryColor, paymentMethods: t
   const salirDeReintento = (paso: NumeroPaso) => {
     setReintento(null)
     setErrorReintento(null)
+    setRechazoEnPagina(false)
+    setMpReintentoAbierto(false)
     try {
       const params = new URLSearchParams(window.location.search)
       params.delete('pedido')
@@ -1444,6 +1595,13 @@ export function CheckoutWizard({ organizationId, primaryColor, paymentMethods: t
       // Sin historial: no importa.
     }
     irAPaso(paso)
+  }
+  // «Pagar» del Brick de Mercado Pago: el mismo handleSubmit (valida, crea o reutiliza el pedido) con el pago.
+  const pagarConBrick = async (pago: PagoEnPagina): Promise<boolean> => (await handleSubmit(undefined, pago)) === true
+  // El Brick otra vez sobre el pedido rechazado (aviso «Intentar de nuevo»): sin crear pedido.
+  const pagarReintentoConBrick = async (pago: PagoEnPagina): Promise<boolean> => {
+    if (!reintento) return false
+    return cobrarMpEnTienda({ orderNumber: reintento.orderNumber, trackingToken: reintento.trackingToken, gateway: reintento.gateway, montoVisto: mpMonto ?? reintento.total }, pago)
   }
   const metodosReintento = availableMethods
     .filter((m) => m.type === 'gateway')
@@ -2088,14 +2246,34 @@ export function CheckoutWizard({ organizationId, primaryColor, paymentMethods: t
                     <DetalleContraentrega estado={ce.estado} total={total} fmt={fmtPrice} pasarela={ce.pasarela} onPasarela={ce.setPasarela} color={primaryColor} sinMontos />
                   )
               )}
+              {/* Mercado Pago dentro de la página, 1 paso: el Brick debajo de la opción (su «Pagar»
+                  reemplaza al botón general). En 3 pasos va en «Revisar y confirmar». */}
+              {isOnePage && elegido && mpEnTienda && mercadoPagoEnTienda && (
+                <MercadoPagoEnTienda
+                  publicKey={mercadoPagoEnTienda.publicKey}
+                  monto={mpMonto ?? total}
+                  correo={customerData.email}
+                  nombreCompleto={nombreCompleto}
+                  color={primaryColor}
+                  aviso={mpAviso}
+                  onPagar={pagarConBrick}
+                  onNoDisponible={() => setMpFallo(true)}
+                />
+              )}
             </TarjetaMetodoPago>
           )
         })}
       </div>
-      {nombrePasarela && (
+      {nombrePasarela && !mpEnTienda && (
         <p className="mt-4 flex items-start gap-2 text-xs text-gray-500">
           <Lock className="mt-0.5 h-3.5 w-3.5 flex-shrink-0" aria-hidden="true" />
           Al final se abre la ventana segura de {nombrePasarela} para pagar. La tienda no ve ni guarda los datos de tu tarjeta.
+        </p>
+      )}
+      {mpEnTienda && !isOnePage && (
+        <p className="mt-4 flex items-start gap-2 text-xs text-gray-500">
+          <Lock className="mt-0.5 h-3.5 w-3.5 flex-shrink-0" aria-hidden="true" />
+          Al confirmar pagas aquí mismo, en el formulario seguro de Mercado Pago: tarjeta, PSE, Bancolombia o Efecty. La tienda no ve ni guarda los datos de tu tarjeta.
         </p>
       )}
       <CuponCheckout
@@ -2187,6 +2365,8 @@ export function CheckoutWizard({ organizationId, primaryColor, paymentMethods: t
         lineas: [
           paymentMethod === 'cash'
             ? (lineaOpcionContraentrega(ce.estado, fmtPrice) ?? (metodoElegido ? descripcionMetodo(metodoElegido, orderType === 'delivery') ?? '' : ''))
+            : mpEnTienda
+              ? `Pagas ${fmtPrice(mpMonto ?? total)} aquí mismo, en el formulario seguro de Mercado Pago`
             : nombrePasarela
               ? `Pagas ${fmtPrice(total)} en la ventana segura de ${nombrePasarela}`
               : (metodoElegido ? descripcionMetodo(metodoElegido, orderType === 'delivery') ?? '' : ''),
@@ -2275,7 +2455,8 @@ export function CheckoutWizard({ organizationId, primaryColor, paymentMethods: t
           )}
         </>
       }
-      accion={isOnePage ? (
+      // Mercado Pago dentro de la página: el «Pagar» es el del Brick (debajo de la opción), sin este botón.
+      accion={isOnePage && !mpEnTienda ? (
         // 1 paso en computador: UN botón, debajo del resumen (antes, el de la tarjeta 3 y la barra fija).
         <div className="hidden md:block">
           <Button
@@ -2409,7 +2590,8 @@ export function CheckoutWizard({ organizationId, primaryColor, paymentMethods: t
             </div>
           )}
 
-          {isOnePage ? (
+          {/* 1 paso con Mercado Pago rechazado dentro de la página: el aviso de pago rechazado (abajo). */}
+          {isOnePage && !rechazoEnPagina ? (
             // ── 1 paso (Figma B): tres tarjetas numeradas, con check al completarse ──
             <>
               <TarjetaNumerada
@@ -2505,6 +2687,25 @@ export function CheckoutWizard({ organizationId, primaryColor, paymentMethods: t
               >
                 <RevisarPedido filas={filasRevisar} color={primaryColor} />
               </PagoRechazado>
+              {/* «Intentar de nuevo» con Mercado Pago dentro de la página: el Brick sobre ESTE pedido. */}
+              {mpReintentoAbierto && mercadoPagoEnTienda && !mpFallo && esMetodoMercadoPago(reintento.gateway) && (
+                <section id="checkout-mp-reintento" className="mt-4 rounded-2xl border border-gray-200 bg-white p-4 md:p-5" aria-label="Pagar con Mercado Pago">
+                  <p className="text-base font-semibold text-gray-900">Paga con Mercado Pago</p>
+                  <MercadoPagoEnTienda
+                    publicKey={mercadoPagoEnTienda.publicKey}
+                    monto={mpMonto ?? reintento.total}
+                    correo={customerData.email}
+                    nombreCompleto={nombreCompleto}
+                    color={primaryColor}
+                    aviso={mpAviso}
+                    onPagar={pagarReintentoConBrick}
+                    onNoDisponible={() => {
+                      setMpFallo(true)
+                      setMpReintentoAbierto(false)
+                    }}
+                  />
+                </section>
+              )}
               {availableMethods.some((m) => m.type !== 'gateway') && (
                 <p className="mt-4 text-center text-sm text-gray-600">
                   ¿Prefieres pagar contra entrega o por transferencia?{' '}
@@ -2520,16 +2721,35 @@ export function CheckoutWizard({ organizationId, primaryColor, paymentMethods: t
               <h2 className="text-2xl font-bold text-gray-900">Revisa y confirma</h2>
               <p className="mb-5 mt-1 text-sm text-gray-500">Puedes cambiar cualquier dato sin perder lo demás.</p>
               <RevisarPedido filas={filasRevisar} color={primaryColor} />
-              <Button
-                type="button"
-                className="mt-6 h-12 w-full text-base font-semibold"
-                style={{ backgroundColor: primaryColor }}
-                onClick={() => handleSubmit()}
-                disabled={submitting || ceBloqueada}
-              >
-                {contenidoBotonPagar}
-              </Button>
-              {notaBotonPagar && <p className="mt-3 text-center text-sm text-gray-500">{notaBotonPagar}</p>}
+              {mpEnTienda && mercadoPagoEnTienda ? (
+                // Mercado Pago dentro de la página: el Brick con su propio «Pagar» en lugar del botón general.
+                <section className="mt-6 rounded-2xl border border-gray-200 bg-white p-4 md:p-5" aria-label="Pagar con Mercado Pago">
+                  <p className="text-base font-semibold text-gray-900">Paga con Mercado Pago</p>
+                  <MercadoPagoEnTienda
+                    publicKey={mercadoPagoEnTienda.publicKey}
+                    monto={mpMonto ?? total}
+                    correo={customerData.email}
+                    nombreCompleto={nombreCompleto}
+                    color={primaryColor}
+                    aviso={mpAviso}
+                    onPagar={pagarConBrick}
+                    onNoDisponible={() => setMpFallo(true)}
+                  />
+                </section>
+              ) : (
+                <>
+                  <Button
+                    type="button"
+                    className="mt-6 h-12 w-full text-base font-semibold"
+                    style={{ backgroundColor: primaryColor }}
+                    onClick={() => handleSubmit()}
+                    disabled={submitting || ceBloqueada}
+                  >
+                    {contenidoBotonPagar}
+                  </Button>
+                  {notaBotonPagar && <p className="mt-3 text-center text-sm text-gray-500">{notaBotonPagar}</p>}
+                </>
+              )}
               <button type="button" onClick={() => irAPaso(2)} className="mx-auto mt-3 flex items-center gap-2 text-sm font-medium text-gray-700 hover:text-gray-900">
                 Volver a Pago
               </button>
@@ -2545,7 +2765,7 @@ export function CheckoutWizard({ organizationId, primaryColor, paymentMethods: t
       </div>
 
       {/* Celular, 1 paso: la barra del pago en el estilo de la tienda (A, B o C; por defecto C). */}
-      {isOnePage && cartItems.length > 0 && (
+      {isOnePage && cartItems.length > 0 && !mpEnTienda && !rechazoEnPagina && (
         <BarraPagoMovil
           contenido={contenidoBarra}
           color={primaryColor}
@@ -2559,7 +2779,7 @@ export function CheckoutWizard({ organizationId, primaryColor, paymentMethods: t
       {/* Computador (md en adelante), 1 paso: la barra fija en el estilo de la tienda (A, B o C; por
           defecto C; Figma 3214:110908). Siempre a la vista, junto con el botón de debajo del resumen
           (el dueño, 2026-11-25). Mismo handleSubmit y mismo disabled que ese botón. */}
-      {isOnePage && cartItems.length > 0 && (
+      {isOnePage && cartItems.length > 0 && !mpEnTienda && !rechazoEnPagina && (
         <BarraPagoComputador
           contenido={contenidoBarraComputador}
           color={primaryColor}
@@ -2575,7 +2795,7 @@ export function CheckoutWizard({ organizationId, primaryColor, paymentMethods: t
       )}
 
       {/* Espaciador de la barra: en celular y en computador, el alto real de cada una (en celular con el área segura del iPhone). */}
-      {isOnePage && cartItems.length > 0 && (
+      {isOnePage && cartItems.length > 0 && !mpEnTienda && !rechazoEnPagina && (
         <>
           <div className="md:hidden" style={{ height: altoBarraMovil }} aria-hidden="true" />
           <div className="hidden md:block" style={{ height: altoBarraComputador }} aria-hidden="true" data-espaciador-barra-computador="" />

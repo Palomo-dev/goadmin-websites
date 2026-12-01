@@ -24,6 +24,9 @@ import {
   METODO_PEDIDO_BOLD,
   METODOS_PEDIDO_MERCADOPAGO,
 } from '@/lib/payments/consultaPasarelaTienda'
+import { efectyPendienteDelPedido } from '@/lib/payments/mercadoPagoEnTiendaConfig'
+import { InstruccionesEfecty } from '@/components/site/checkout/InstruccionesEfecty'
+import { ZONA_POR_DEFECTO } from '@/lib/restaurant/horario'
 
 /** «j***@dominio.com»: la página se abre con solo el número de pedido. */
 function correoEnmascarado(correo: string): string {
@@ -319,6 +322,26 @@ export default async function CheckoutResultadoPage({
   const paymentStatus = order.payment_status || 'pending'
   const config = STATUS_CONFIG[paymentStatus] || STATUS_CONFIG.pending
 
+  // Efecty de Mercado Pago sin pagar (cobro dentro de la página o en la de Mercado Pago): el código,
+  // el valor y el vencimiento reales que da Mercado Pago. La confirmación sigue llegando por el webhook.
+  const efecty = paymentStatus === 'pending' && METODOS_PEDIDO_MERCADOPAGO.includes(order.payment_method)
+    ? await efectyPendienteDelPedido(createAdminClient() || createPublicClient(), order)
+    : null
+  let venceEfecty: string | null = null
+  if (efecty?.venceEn) {
+    try {
+      venceEfecty = new Intl.DateTimeFormat('es-CO', {
+        timeZone: (organization as { timezone?: string | null }).timezone || ZONA_POR_DEFECTO,
+        dateStyle: 'long',
+        timeStyle: 'short',
+      }).format(new Date(efecty.venceEn))
+    } catch {
+      venceEfecty = null
+    }
+  } else {
+    // Sin Efecty o sin vencimiento: no se muestra la fecha.
+  }
+
   return (
     <OrganizationLayout organization={organization} template={template} primaryColor={primaryColor} headerNav={headerNav} footerNav={footerNav} metaPixelId={metaPixelId} googleAdsConfig={googleAdsConfig} frozenReason={frozenReason}>
       {/* Google Ads Conversion — solo si pago exitoso */}
@@ -347,8 +370,18 @@ export default async function CheckoutResultadoPage({
           </div>
 
           {/* Título y descripción */}
-          <h1 className="text-3xl font-bold text-gray-900 mb-3">{config.title}</h1>
-          <p className="text-gray-600 mb-6">{config.description}</p>
+          <h1 className="text-3xl font-bold text-gray-900 mb-3">{efecty ? 'Paga en Efecty para terminar tu compra' : config.title}</h1>
+          <p className="text-gray-600 mb-6">{efecty ? 'Tu pedido quedó guardado. Con este código pagas en efectivo en cualquier punto Efecty.' : config.description}</p>
+
+          {efecty && (
+            <InstruccionesEfecty
+              codigo={efecty.codigo}
+              valor={`$${Number(efecty.monto).toLocaleString('es-CO')}`}
+              vence={venceEfecty}
+              urlComprobante={efecty.urlComprobante}
+              color={primaryColor}
+            />
+          )}
 
           {/* Detalles de la orden */}
           <div className="bg-gray-50 rounded-xl p-6 mb-8 text-left">

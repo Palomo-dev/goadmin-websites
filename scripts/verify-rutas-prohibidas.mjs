@@ -350,6 +350,25 @@ const PROHIBIDAS = [
  *   cobro, las pasarelas ni el handleSubmit. Vence el 2026-12-15. Comprobado por
  *   scripts/verify-recordatorio-compra.mjs.
  */
+/*
+ * 2026-11-30 — Mercado Pago DENTRO de la página (Figma «16 Sitio web» 3345:100820 y ERP 12b
+ * 3349:100363, aprobado por el dueño; APAGADO por defecto). Lo nuevo vive FUERA de las rutas del
+ * dinero (lib/payments/mercadoPagoEnTienda.ts, puro; mercadoPagoEnTiendaServidor.ts;
+ * mercadoPagoEnTiendaConfig.ts; mercadoPagoBrickCliente.ts; components/site/checkout/
+ * MercadoPagoEnTienda.tsx e InstruccionesEfecty.tsx; app/checkout/page.tsx y resultado/page.tsx).
+ * En ellas, solo:
+ * - app/api/checkout/mercadopago/pago/route.ts (NUEVA): crea el pago del pedido en Mercado Pago con el
+ *   access token de la organización del HOST (pedido suyo o 403), solo con el interruptor prendido;
+ *   monto SIEMPRE del pedido (si el comprador vio otro: 409 sin cobrar); un solo intento vivo por
+ *   pedido; X-Idempotency-Key = referencia + intento. NO marca pagado: eso sigue en el webhook y en
+ *   /checkout/resultado. Registra el intento (historial, correo de rechazo) y el método, como init.
+ * - components/site/CheckoutWizard.tsx: con Mercado Pago elegido y el interruptor prendido, el Brick
+ *   (su «Pagar») en lugar del botón general; `handleSubmit(e, mpPago)` crea o reutiliza el MISMO
+ *   pedido y llama a la ruta nueva; rechazo → el aviso de pago rechazado de siempre; si el Brick no
+ *   carga o Mercado Pago no acepta, la redirección de siempre (/api/checkout/init) sobre ese pedido.
+ *   Sin `mpPago` (interruptor apagado, sin llave o el Brick falló), handleSubmit es el de siempre.
+ * Vence el 2026-12-15. Comprobado por scripts/verify-mercadopago-en-tienda.mjs.
+ */
 const PERMITIDAS_TEMPORALES = [
   { ruta: 'app/api/orders/route.ts', hasta: '2026-12-07', motivo: 'Logística Fase 1: envío decidido en el servidor' },
   { ruta: 'app/api/orders/[id]/tracking/route.ts', hasta: '2026-12-07', motivo: 'Logística Fase 1: rastreo público con token' },
@@ -395,6 +414,8 @@ const PERMITIDAS_TEMPORALES = [
   { ruta: 'app/api/checkout/init/route.ts', hasta: '2026-12-14', motivo: 'Wompi en su Widget: marca ventanaWompi según el interruptor del ERP (URL, firma y monto sin cambios)' },
   { ruta: 'components/site/CheckoutWizard.tsx', hasta: '2026-12-14', motivo: 'Wompi en su Widget encima de la tienda, o la redirección de siempre' },
   { ruta: 'components/site/CheckoutWizard.tsx', hasta: '2026-12-15', motivo: 'Carrito sin terminar: casilla «Recuérdame mi carrito» (sin marcar), carrito guardado anónimo con debounce y «recuperado» al crear el pedido (no toca el pago)' },
+  { ruta: 'app/api/checkout/mercadopago/pago/route.ts', hasta: '2026-12-15', motivo: 'Mercado Pago dentro de la página: pago creado en el servidor con el monto del pedido, interruptor del ERP (apagado por defecto), idempotencia; no marca pagado' },
+  { ruta: 'components/site/CheckoutWizard.tsx', hasta: '2026-12-15', motivo: 'Mercado Pago dentro de la página: Brick en lugar del botón general, MISMO pedido al reintentar, redirección de siempre si falla' },
 ]
 
 /** Día calendario de hoy en Bogotá (YYYY-MM-DD), sin pasar por UTC. */

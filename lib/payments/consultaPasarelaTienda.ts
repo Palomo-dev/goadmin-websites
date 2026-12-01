@@ -24,7 +24,7 @@ import { BOLD_CONECTOR_LINK_ID } from '@/lib/payments/firmanteBold'
 import type { ResultadoPasarela } from '@/lib/payments/pagoPedidoWeb'
 import { intentoDeComprobanteBold, intentoDeMercadoPago } from '@/lib/payments/intentosPagoReglas'
 
-const MP_CONECTOR_ID = 'b00cfe3f-efa6-4656-93da-f42bf3073ab4'
+export const MP_CONECTOR_ID = 'b00cfe3f-efa6-4656-93da-f42bf3073ab4'
 const TIEMPO_LIMITE_MS = 5000
 
 /**
@@ -39,7 +39,8 @@ export const METODO_PEDIDO_BOLD = 'bold_link'
  */
 export const METODO_PEDIDO_MP = 'mp'
 
-async function credenciales(supabase: any, organizationId: number, conectorId: string): Promise<Record<string, string> | null> {
+/** Credenciales de la conexión activa de una pasarela (lector dual de la bóveda). Nunca a los registros. */
+export async function credenciales(supabase: any, organizationId: number, conectorId: string): Promise<Record<string, string> | null> {
   const { data: conexion } = await supabase
     .from('integration_connections')
     .select('id')

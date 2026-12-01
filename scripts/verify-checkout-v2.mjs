@@ -527,14 +527,16 @@ igual('migas sin heredarColor: los grises de siempre (el resto de la tienda no c
 const botonVolverFuente = fuente('components/site/volver/BotonVolver.tsx')
 igual('el cuadrado conserva su fondo claro sobre una cabecera oscura (fondo propio, no el de la cabecera)', botonVolverFuente.includes('bg-[var(--volver-fondo)] text-[var(--volver-flecha)]'), true)
 
+// 2026-11-30: con Mercado Pago dentro de la página (interruptor del ERP, apagado por defecto) el
+// «Pagar» es el del Brick: las barras y el botón del resumen se ocultan mientras está; sin él, igual.
 // ── 2026-11-25 (3) · Barra fija de pago en computador ──────────────────────────────────────────
 // 2026-11-25 (5): la barra vieja pasa a A/B/C (BarraPagoComputador, Figma 3214:110908); el caso
 // (total, contraentrega/anticipo, ahorro) y el estilo son los de la barra del celular.
 const wizBarra = fuente('components/site/CheckoutWizard.tsx')
-igual('computador 1 paso: barra fija A/B/C con el caso de la barra del celular (total, contraentrega/anticipo, ahorro)', /\{isOnePage && cartItems\.length > 0 && \(\s*<BarraPagoComputador\b[\s\S]*?contenido=\{contenidoBarraComputador\}/.test(wizBarra) && wizBarra.includes('contenidoBarraPagoComputador(normalizarEstiloBarraPago(settings.barraPagoMovil), casoBarra,') && wizBarra.includes('ahorro: promoDiscount > 0 ? fmtPrice(promoDiscount) : null,'), true)
+igual('computador 1 paso: barra fija A/B/C con el caso de la barra del celular (total, contraentrega/anticipo, ahorro)', /\{isOnePage && cartItems\.length > 0 && (?:!mpEnTienda && !rechazoEnPagina && )?\(\s*<BarraPagoComputador\b[\s\S]*?contenido=\{contenidoBarraComputador\}/.test(wizBarra) && wizBarra.includes('contenidoBarraPagoComputador(normalizarEstiloBarraPago(settings.barraPagoMovil), casoBarra,') && wizBarra.includes('ahorro: promoDiscount > 0 ? fmtPrice(promoDiscount) : null,'), true)
 igual('la barra de computador no se puede pulsar dos veces ni con contraentrega bloqueada', /<BarraPagoComputador\b[\s\S]*?deshabilitado=\{submitting \|\| ceBloqueada\}[\s\S]*?procesando=\{submitting\}[\s\S]*?onPagar=\{\(\) => handleSubmit\(\)\}/.test(wizBarra) && fuente('components/site/checkout/BarraPagoComputador.tsx').includes('data-barra-pago-computador=""'), true)
 igual('espaciador de computador con el alto real de la barra', wizBarra.includes('<div className="hidden md:block" style={{ height: altoBarraComputador }} aria-hidden="true" data-espaciador-barra-computador="" />'), true)
-igual('el celular sigue con su barra A/B/C y el botón del resumen se conserva', wizBarra.includes('<BarraPagoMovil') && /accion=\{isOnePage \? \(/.test(wizBarra), true)
+igual('el celular sigue con su barra A/B/C y el botón del resumen se conserva', wizBarra.includes('<BarraPagoMovil') && /accion=\{isOnePage(?: && !mpEnTienda)? \? \(/.test(wizBarra), true)
 
 // ── 2026-11-25 (4) · Moneda en el checkout: el mismo estado que la tienda ──────────────────────
 const nbsp = (t) => (t ?? '').replace(/ /g, ' ')

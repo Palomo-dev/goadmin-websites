@@ -25,6 +25,8 @@ import { AccesoCuenta } from '@/components/site/cuenta/AccesoCuenta'
 import { opcionesCuenta, opcionesMoneda } from '@/lib/website/v2/cabeceraTienda'
 import { enlacePoliticas, googleEnAcceso } from '@/lib/cuenta/reglasCuenta'
 import { CLAVE_FORMULARIO_CHECKOUT, leerFormularioCheckout } from '@/lib/website/formularioCheckout'
+import { esMetodoMercadoPago } from '@/lib/payments/mercadoPagoEnTienda'
+import { brickMercadoPagoDeOrg } from '@/lib/payments/mercadoPagoEnTiendaConfig'
 
 export const dynamic = 'force-dynamic'
 
@@ -111,7 +113,9 @@ export default async function CheckoutPage() {
   // Formulario del checkout del ERP (Parte F: Ventas en línea › Opciones del checkout › Formulario;
   // misma tabla, otra clave). En paralelo con los tiempos. Sin fila o con un fallo: null y el
   // formulario de siempre.
-  const [{ data: filaTiempos }, { data: filaFormulario }] = await Promise.all([
+  // Mercado Pago DENTRO de la página: solo con el interruptor del ERP prendido (apagado por defecto)
+  // y la llave pública; va SOLO la llave pública al navegador. Sin Mercado Pago en la tienda, ni se consulta.
+  const [{ data: filaTiempos }, { data: filaFormulario }, mercadoPagoEnTienda] = await Promise.all([
     (supabaseWs as any)
       .from('organization_settings')
       .select('settings')
@@ -124,6 +128,7 @@ export default async function CheckoutPage() {
       .eq('organization_id', organization.id)
       .eq('key', CLAVE_FORMULARIO_CHECKOUT)
       .maybeSingle(),
+    paymentMethods.some((m) => esMetodoMercadoPago(m.code)) ? brickMercadoPagoDeOrg(supabaseWs, organization.id) : Promise.resolve(null),
   ])
 
   const checkoutSettings = {
@@ -233,6 +238,7 @@ export default async function CheckoutPage() {
               prefijoSede={datosSede?.prefijoSede ?? ctx.prefijoSede ?? ''}
               rutaSeguirPidiendo={ruta(isRestaurant ? '/menu' : '/productos')}
               enlacePoliticas={enlacePoliticas(ctx.footerNav)}
+              mercadoPagoEnTienda={mercadoPagoEnTienda}
             />
           </>
         )}
