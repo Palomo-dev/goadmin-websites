@@ -21,6 +21,7 @@ import { fotosDeProductos } from '@/lib/orders/fotosLinea'
 import { rutaRetomar } from '@/lib/orders/tokenSeguimiento'
 import { decisionRetoma } from '@/lib/orders/compraPendiente'
 import { apartadoHasta, motivoCancelacionPublico, nombrePublicoSede, vistaPedido } from '@/lib/orders/consultaPedido'
+import { apartadoParaComprador } from '@/lib/payments/apartadoCodigoPago'
 import { cobroEnPuerta, CONDICIONES_POR_DEFECTO } from '@/lib/contraentrega/reglaContraentrega'
 import { fraseMedios, nombrePasarela } from '@/lib/contraentrega/textosContraentrega'
 import { leerCondicionesContraentrega } from '@/lib/contraentrega/contraentregaServidor'
@@ -96,6 +97,7 @@ export async function GET(
         customer_name, customer_notes, internal_notes, payment_status,
         payment_method, payment_method_detail, sale_id,
         advance_amount, advance_status, advance_due_at, advance_gateway,
+        payment_hold_until,
         created_at, updated_at
       `)
       .eq('organization_id', orgId)
@@ -346,7 +348,10 @@ export async function GET(
       vista,
       pago: {
         esPasarela,
-        apartadoHasta: porPagar && typeof plazoRes.data === 'number' ? apartadoHasta(order.created_at, plazoRes.data) : null,
+        // Efecty sin pagar: el pedido sigue apartado hasta el vencimiento de su código (payment_hold_until).
+        apartadoHasta: porPagar
+          ? apartadoParaComprador(typeof plazoRes.data === 'number' ? apartadoHasta(order.created_at, plazoRes.data) : null, order.payment_hold_until)
+          : null,
         // null en la consulta ligera: el navegador conserva la lista anterior.
         metodos: metodosPasarela,
       },

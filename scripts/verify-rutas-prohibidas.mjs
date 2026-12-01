@@ -369,6 +369,17 @@ const PROHIBIDAS = [
  *   Sin `mpPago` (interruptor apagado, sin llave o el Brick falló), handleSubmit es el de siempre.
  * Vence el 2026-12-15. Comprobado por scripts/verify-mercadopago-en-tienda.mjs.
  */
+/*
+ * 2026-11-30 — Efecty: el pedido dura lo mismo que su código (opción B del dueño; ERP migración
+ * 20261201020000). Lo nuevo vive FUERA de las rutas del dinero (lib/payments/apartadoCodigoPago.ts,
+ * puro; apartadoCodigoPagoServidor.ts, que llama a fn_web_order_apartar_por_codigo). En ellas, solo:
+ * - app/api/checkout/mercadopago/pago/route.ts: Efecty pendiente → apartado hasta su código; Efecty
+ *   cancelado al elegir otro medio → plazo normal. No cambia monto, idempotencia ni cómo se marca pagado.
+ * - app/api/webhooks/mercadopago/route.ts: con un pago PENDIENTE de Efecty, después de
+ *   aplicarPagoPedidoWeb de siempre, el mismo apartado (cubre la redirección a Mercado Pago).
+ * - app/api/orders/[id]/tracking/route.ts: lee payment_hold_until para el «apartado hasta» del comprador.
+ * Bold y Wompi sin cambios. Vence el 2026-12-16. Comprobado por scripts/verify-apartado-codigo-pago.mjs.
+ */
 const PERMITIDAS_TEMPORALES = [
   { ruta: 'app/api/orders/route.ts', hasta: '2026-12-07', motivo: 'Logística Fase 1: envío decidido en el servidor' },
   { ruta: 'app/api/orders/[id]/tracking/route.ts', hasta: '2026-12-07', motivo: 'Logística Fase 1: rastreo público con token' },
@@ -416,6 +427,9 @@ const PERMITIDAS_TEMPORALES = [
   { ruta: 'components/site/CheckoutWizard.tsx', hasta: '2026-12-15', motivo: 'Carrito sin terminar: casilla «Recuérdame mi carrito» (sin marcar), carrito guardado anónimo con debounce y «recuperado» al crear el pedido (no toca el pago)' },
   { ruta: 'app/api/checkout/mercadopago/pago/route.ts', hasta: '2026-12-15', motivo: 'Mercado Pago dentro de la página: pago creado en el servidor con el monto del pedido, interruptor del ERP (apagado por defecto), idempotencia; no marca pagado' },
   { ruta: 'components/site/CheckoutWizard.tsx', hasta: '2026-12-15', motivo: 'Mercado Pago dentro de la página: Brick en lugar del botón general, MISMO pedido al reintentar, redirección de siempre si falla' },
+  { ruta: 'app/api/checkout/mercadopago/pago/route.ts', hasta: '2026-12-16', motivo: 'Efecty: el pedido queda apartado hasta el vencimiento del código; Efecty cancelado → plazo normal (no marca pagado)' },
+  { ruta: 'app/api/webhooks/mercadopago/route.ts', hasta: '2026-12-16', motivo: 'Efecty pendiente: apartado hasta el vencimiento del código, después de aplicar el pago de siempre' },
+  { ruta: 'app/api/orders/[id]/tracking/route.ts', hasta: '2026-12-16', motivo: 'Consulta del pedido: «apartado hasta» con el código Efecty (payment_hold_until)' },
 ]
 
 /** Día calendario de hoy en Bogotá (YYYY-MM-DD), sin pasar por UTC. */

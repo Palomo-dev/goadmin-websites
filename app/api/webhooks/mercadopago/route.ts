@@ -13,6 +13,8 @@ import { esReferenciaAnticipo } from '@/lib/contraentrega/contraentregaServidor'
 import { aplicarAnticipoPasarela } from '@/lib/contraentrega/anticipoWebhook'
 import { METODO_PEDIDO_MP } from '@/lib/payments/consultaPasarelaTienda'
 import { intentoDeMercadoPago } from '@/lib/payments/intentosPagoReglas'
+import { venceCodigoEfecty } from '@/lib/payments/apartadoCodigoPago'
+import { apartarPedidoPorCodigo } from '@/lib/payments/apartadoCodigoPagoServidor'
 
 export const dynamic = 'force-dynamic'
 
@@ -445,6 +447,11 @@ export async function POST(request: NextRequest) {
       },
       'webhook'
     )
+
+    // Efecty sin pagar (dentro de la tienda o en la página de Mercado Pago): el pedido dura lo mismo
+    // que su código y mantiene el stock apartado. No toca el estado del pago.
+    const venceCodigo = paymentStatus === 'pending' ? venceCodigoEfecty(paymentData, Date.now()) : null
+    if (venceCodigo) await apartarPedidoPorCodigo(supabase, webOrder, venceCodigo)
 
     // Evento de integración y fecha del último aviso
     await (supabase as any).from('integration_events').insert({

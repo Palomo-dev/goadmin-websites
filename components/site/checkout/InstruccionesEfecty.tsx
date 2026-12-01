@@ -4,14 +4,19 @@
  * Efecty de Mercado Pago en /checkout/resultado (Mercado Pago dentro de la página, 2026-11-30): el
  * código, el valor y el vencimiento REALES que dio Mercado Pago, «Copiar código» y las instrucciones
  * cortas. El pedido queda pendiente hasta que llega el aviso (webhook) de Mercado Pago.
+ *
+ * «Te apartamos tus productos hasta …» (opción B del dueño, 2026-11-30): solo si la base confirmó que
+ * el pedido quedó apartado hasta el vencimiento del código (`fn_web_order_apartar_por_codigo`).
  */
 import { useState } from 'react'
 import { Check, Copy, ExternalLink } from 'lucide-react'
+import { textoApartado } from '@/lib/payments/apartadoCodigoPago'
 
 export function InstruccionesEfecty({
   codigo,
   valor,
   vence,
+  apartadoHasta = null,
   urlComprobante,
   color,
 }: {
@@ -20,10 +25,16 @@ export function InstruccionesEfecty({
   valor: string
   /** Fecha y hora de vencimiento ya formateadas en la zona de la tienda, o null si no la dio. */
   vence: string | null
+  /**
+   * Fecha y hora (zona de la tienda) hasta la que el pedido quedó apartado en la base por el código
+   * (la misma del vencimiento). null si la base no confirmó el apartado: entonces no se promete.
+   */
+  apartadoHasta?: string | null
   urlComprobante: string | null
   color: string
 }) {
   const [copiado, setCopiado] = useState(false)
+  const apartado = textoApartado(apartadoHasta)
   const copiar = async () => {
     try {
       await navigator.clipboard.writeText(codigo)
@@ -36,7 +47,12 @@ export function InstruccionesEfecty({
   return (
     <section className="mb-8 rounded-xl border border-gray-200 bg-white p-6 text-left" aria-label="Paga en Efecty" data-efecty="">
       <h2 className="text-lg font-semibold text-gray-900">Paga en Efecty</h2>
-      <p className="mt-1 text-sm text-gray-600">Tu pedido queda apartado hasta que pagues. Te avisamos por correo en cuanto Mercado Pago confirme el pago.</p>
+      <p className="mt-1 text-sm text-gray-600">
+        {apartado ? (
+          <strong className="font-semibold text-gray-900" data-apartado-hasta="">{apartado}</strong>
+        ) : null}
+        {apartado ? ' ' : ''}Te avisamos por correo en cuanto Mercado Pago confirme el pago.
+      </p>
       <div className="mt-4 rounded-lg bg-gray-50 p-4">
         <p className="text-xs font-medium uppercase tracking-wide text-gray-500">Código de pago</p>
         <div className="mt-1 flex flex-wrap items-center justify-between gap-3">

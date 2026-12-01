@@ -26,6 +26,7 @@ import {
 } from '@/lib/payments/consultaPasarelaTienda'
 import { efectyPendienteDelPedido } from '@/lib/payments/mercadoPagoEnTiendaConfig'
 import { InstruccionesEfecty } from '@/components/site/checkout/InstruccionesEfecty'
+import { apartarPedidoPorCodigo } from '@/lib/payments/apartadoCodigoPagoServidor'
 import { ZONA_POR_DEFECTO } from '@/lib/restaurant/horario'
 
 /** «j***@dominio.com»: la página se abre con solo el número de pedido. */
@@ -341,6 +342,11 @@ export default async function CheckoutResultadoPage({
   } else {
     // Sin Efecty o sin vencimiento: no se muestra la fecha.
   }
+  // El pedido dura lo mismo que el código (opción B del dueño): se confirma el apartado en la base
+  // (idempotente; también lo hacen la ruta del pago y el webhook) y solo entonces se promete la fecha.
+  const apartadoEfecty = efecty?.venceEn && venceEfecty
+    ? await apartarPedidoPorCodigo(createAdminClient() || createPublicClient(), order, efecty.venceEn)
+    : false
 
   return (
     <OrganizationLayout organization={organization} template={template} primaryColor={primaryColor} headerNav={headerNav} footerNav={footerNav} metaPixelId={metaPixelId} googleAdsConfig={googleAdsConfig} frozenReason={frozenReason}>
@@ -378,6 +384,7 @@ export default async function CheckoutResultadoPage({
               codigo={efecty.codigo}
               valor={`$${Number(efecty.monto).toLocaleString('es-CO')}`}
               vence={venceEfecty}
+              apartadoHasta={apartadoEfecty ? venceEfecty : null}
               urlComprobante={efecty.urlComprobante}
               color={primaryColor}
             />

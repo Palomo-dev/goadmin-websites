@@ -44,6 +44,7 @@ export type MotivoSinRecordatorio =
   | 'estado'
   | 'pago'
   | 'liberado'
+  | 'codigo_vigente'
   | 'mesa'
   | 'nativo'
   | 'sin_plazo'
@@ -76,6 +77,11 @@ export interface PedidoRecordatorio {
    */
   anticipoEstado?: string | null
   anticipoVence?: string | null
+  /**
+   * `payment_hold_until`: el pedido está apartado por el código de un pago pendiente (Efecty de
+   * Mercado Pago). Mientras siga vigente no se manda «Termina tu pago»: el comprador ya tiene su código.
+   */
+  retenidoHasta?: string | null
   /** Filas `recordatorio_pago` de este pedido en `web_order_email_log`, cualquier estado. */
   recordatorios: RecordatorioRegistrado[]
 }
@@ -119,6 +125,12 @@ export function venceMs(createdAt: string | null | undefined, plazoMinutos: numb
   return t + plazo * 60_000
 }
 
+/** ¿El pedido sigue apartado por el código de un pago pendiente (`payment_hold_until` en el futuro)? */
+export function codigoVigente(retenidoHasta: string | null | undefined, ahora: number): boolean {
+  const t = Date.parse(retenidoHasta || '')
+  return Number.isFinite(t) && t > ahora
+}
+
 /** El pedido tiene anticipo (contraentrega), en cualquier estado. */
 export function tieneAnticipo(pedido: Pick<PedidoRecordatorio, 'anticipoEstado'>): boolean {
   return typeof pedido.anticipoEstado === 'string' && pedido.anticipoEstado.trim() !== ''
@@ -147,6 +159,7 @@ export function motivoPrevio(pedido: PedidoRecordatorio, ahora: Date): MotivoSin
   if (pedido.status !== 'pending') return 'estado'
   if (pedido.paymentStatus !== 'pending' && pedido.paymentStatus !== 'failed') return 'pago'
   if (pedido.stockReleasedAt) return 'liberado'
+  if (codigoVigente(pedido.retenidoHasta, ahora.getTime())) return 'codigo_vigente'
   if (esComerAqui(pedido.deliveryType, pedido.notasInternas) || pedido.restaurantTableId) return 'mesa'
   if (tieneAnticipo(pedido)) {
     // Contraentrega con anticipo: el método sigue en efectivo; lo que se recuerda es el anticipo.

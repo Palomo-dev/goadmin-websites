@@ -73,6 +73,7 @@ function aPedido(fila: any): PedidoRecordatorio {
     stockReleasedAt: fila.stock_released_at ?? null,
     anticipoEstado: fila.advance_status ?? null,
     anticipoVence: fila.advance_due_at ?? null,
+    retenidoHasta: fila.payment_hold_until ?? null,
     recordatorios: registros
       .filter((r: any) => r?.tipo === TIPO_RECORDATORIO_PAGO)
       .map((r: any) => ({ createdAt: r.created_at ?? null })),
@@ -106,7 +107,7 @@ export async function procesarRecordatoriosPago(supabase: object): Promise<Resul
   const hasta = new Date(ahora.getTime() - 60_000).toISOString()
   const { data, error } = await sb
     .from('web_orders')
-    .select('id, organization_id, status, payment_status, payment_method, source, customer_email, delivery_type, restaurant_table_id, internal_notes, created_at, stock_released_at, advance_status, advance_due_at, web_order_email_log ( tipo, created_at )')
+    .select('id, organization_id, status, payment_status, payment_method, source, customer_email, delivery_type, restaurant_table_id, internal_notes, created_at, stock_released_at, advance_status, advance_due_at, payment_hold_until, web_order_email_log ( tipo, created_at )')
     .eq('source', 'website')
     .gte('created_at', desde)
     .lte('created_at', hasta)

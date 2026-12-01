@@ -16,7 +16,7 @@ import { sendOrderConfirmationEmail } from '@/lib/email/send-order-confirmation'
 import { origenSitio } from '@/lib/orders/cargarOrigenSitio'
 import { apartadoHasta } from '@/lib/orders/consultaPedido'
 import { lineasConFoto } from '@/lib/orders/fotosLinea'
-import { MARGEN_RECORDATORIO_MS } from '@/lib/orders/recordatorioPago'
+import { MARGEN_RECORDATORIO_MS, codigoVigente } from '@/lib/orders/recordatorioPago'
 import { rutaSeguimiento } from '@/lib/orders/tokenSeguimiento'
 import { ZONA_POR_DEFECTO } from '@/lib/restaurant/horario'
 import { diaPedido, fechaHoraPedido, horaPedido } from '@/lib/restaurant/ventanaPedido'
@@ -40,7 +40,7 @@ export async function enviarRecordatorioPago(
   try {
     const { data: pedido, error } = await sb
       .from('web_orders')
-      .select('id, order_number, organization_id, branch_id, status, payment_status, stock_released_at, customer_email, customer_name, subtotal, tax_total, delivery_fee, discount_total, tip_amount, total, coupon_code, created_at, advance_amount, advance_status, advance_due_at, web_order_items ( product_id, product_name, quantity, unit_price, total )')
+      .select('id, order_number, organization_id, branch_id, status, payment_status, stock_released_at, customer_email, customer_name, subtotal, tax_total, delivery_fee, discount_total, tip_amount, total, coupon_code, created_at, advance_amount, advance_status, advance_due_at, payment_hold_until, web_order_items ( product_id, product_name, quantity, unit_price, total )')
       .eq('id', entrada.webOrderId)
       .maybeSingle()
     if (error || !pedido?.customer_email) {
@@ -62,9 +62,11 @@ export async function enviarRecordatorioPago(
         && num(pedido.advance_amount) > 0
       vence = pedido.advance_due_at ?? null
     } else {
+      // Con un código Efecty vigente (payment_hold_until) no se escribe: el comprador ya tiene su código.
       vivo = pedido.status === 'pending'
         && (pedido.payment_status === 'pending' || pedido.payment_status === 'failed')
         && !pedido.stock_released_at
+        && !codigoVigente(pedido.payment_hold_until, Date.now())
       vence = apartadoHasta(pedido.created_at, entrada.plazoMinutos)
     }
     const venceT = vence ? Date.parse(vence) : NaN

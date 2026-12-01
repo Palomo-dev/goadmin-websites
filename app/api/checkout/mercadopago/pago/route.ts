@@ -27,6 +27,8 @@ import {
   type PagoCreado,
 } from '@/lib/payments/mercadoPagoEnTienda'
 import { buscarPagosMercadoPago, cancelarPagoMercadoPago, crearPagoMercadoPago } from '@/lib/payments/mercadoPagoEnTiendaServidor'
+import { venceCodigoEfecty } from '@/lib/payments/apartadoCodigoPago'
+import { apartarPedidoPorCodigo } from '@/lib/payments/apartadoCodigoPagoServidor'
 
 export const dynamic = 'force-dynamic'
 
@@ -43,6 +45,8 @@ export const dynamic = 'force-dynamic'
  *  - Un solo intento vivo por pedido: aprobado → 409 YA_PAGADO; Efecty o banco abiertos → se
  *    reutiliza o se espera; un Efecty sin pagar se cancela si el comprador elige otro medio.
  *  - Idempotencia: `X-Idempotency-Key` = referencia del pedido + intento del navegador.
+ *  - Efecty pendiente: el pedido queda apartado hasta el vencimiento de su código + 1 h
+ *    (`apartarPedidoPorCodigo`); si se cancela por otro medio, vuelve al plazo normal.
  *
  * NO marca el pedido como pagado: eso sigue saliendo del webhook (`/api/webhooks/mercadopago`) y de
  * la consulta de /checkout/resultado, como con la redirección. Aquí solo se registra el intento
@@ -152,6 +156,8 @@ export async function POST(request: NextRequest) {
           { status: 409 }
         )
       }
+      // El Efecty se canceló: el pedido vuelve al plazo normal (contado desde ahora si ya pasó).
+      await apartarPedidoPorCodigo(supabase, order, null)
     } else {
       // Ninguno vivo: se crea.
     }
@@ -203,6 +209,11 @@ export async function POST(request: NextRequest) {
       .eq('id', order.id)
       .eq('organization_id', organizationId)
       .neq('payment_status', 'paid')
+
+    // 8. Efecty sin pagar: el pedido dura lo mismo que su código y mantiene el stock apartado
+    //    (decisión del dueño 2026-11-30, opción B). La base suma 1 h de margen.
+    const venceCodigo = venceCodigoEfecty(pago, Date.now())
+    if (venceCodigo) await apartarPedidoPorCodigo(supabase, order, venceCodigo)
 
     const desenlace = desenlacePago(pago)
     return NextResponse.json({
