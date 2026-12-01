@@ -350,15 +350,6 @@ const PROHIBIDAS = [
  *   cobro, las pasarelas ni el handleSubmit. Vence el 2026-12-15. Comprobado por
  *   scripts/verify-recordatorio-compra.mjs.
  */
-/*
- * 2026-11-30 — Carrito sin terminar (Figma «16 Sitio web» 3336:98648, fase 3, aprobado por el dueño):
- * - components/site/CheckoutWizard.tsx: (1) la casilla «Recuérdame mi carrito si no termino» bajo
- *   el correo, SIN marcar (estado nuevo, sin tocar la validación); (2) `useCarritoGuardado`: guarda
- *   el carrito en /api/carrito/guardar con debounce, anónimo salvo la casilla; (3) tras crear el
- *   pedido, `marcarCarritoRecuperado` (fetch sin esperar). No cambia el payload de /api/orders, el
- *   cobro, las pasarelas ni el handleSubmit. Vence el 2026-12-15. Comprobado por
- *   scripts/verify-recordatorio-compra.mjs.
- */
 const PERMITIDAS_TEMPORALES = [
   { ruta: 'app/api/orders/route.ts', hasta: '2026-12-07', motivo: 'Logística Fase 1: envío decidido en el servidor' },
   { ruta: 'app/api/orders/[id]/tracking/route.ts', hasta: '2026-12-07', motivo: 'Logística Fase 1: rastreo público con token' },
@@ -403,7 +394,6 @@ const PERMITIDAS_TEMPORALES = [
   { ruta: 'components/site/CheckoutWizard.tsx', hasta: '2026-12-14', motivo: 'Bold en ventana: cerrar sin pagar y «Pagar» otra vez cobra el MISMO pedido' },
   { ruta: 'app/api/checkout/init/route.ts', hasta: '2026-12-14', motivo: 'Wompi en su Widget: marca ventanaWompi según el interruptor del ERP (URL, firma y monto sin cambios)' },
   { ruta: 'components/site/CheckoutWizard.tsx', hasta: '2026-12-14', motivo: 'Wompi en su Widget encima de la tienda, o la redirección de siempre' },
-  { ruta: 'components/site/CheckoutWizard.tsx', hasta: '2026-12-15', motivo: 'Carrito sin terminar: casilla «Recuérdame mi carrito» (sin marcar), carrito guardado anónimo con debounce y «recuperado» al crear el pedido (no toca el pago)' },
   { ruta: 'components/site/CheckoutWizard.tsx', hasta: '2026-12-15', motivo: 'Carrito sin terminar: casilla «Recuérdame mi carrito» (sin marcar), carrito guardado anónimo con debounce y «recuperado» al crear el pedido (no toca el pago)' },
 ]
 
