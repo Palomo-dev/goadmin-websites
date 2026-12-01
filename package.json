@@ -24,6 +24,7 @@
     "verify:middleware-tiempos": "node --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/verify-middleware-tiempos.mjs",
     "verify:pasarelas-bold-mp": "node --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/verify-pasarelas-bold-mp.mjs",
     "verify:bold-ventana": "node --experimental-strip-types --import ./scripts/resolver-ts.mjs --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/verify-bold-ventana.mjs",
+    "verify:wompi-ventana": "node --experimental-strip-types --import ./scripts/resolver-ts.mjs --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/verify-wompi-ventana.mjs",
     "verify:uso-pasarela": "node --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/verify-uso-pasarela.mjs",
     "verify:metodos-visibles": "node --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/verify-metodos-visibles.mjs",
     "verify:intentos-pago": "node --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/verify-intentos-pago.mjs",

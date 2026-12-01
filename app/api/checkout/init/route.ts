@@ -17,6 +17,7 @@ import { intentoEnlaceCreado } from '@/lib/payments/intentosPagoReglas'
 import { customerDataBoldConDocumento, documentoParaPasarela, type DocumentoPagador } from '@/lib/payments/documentoPagador'
 import { documentoPagadorDelPedido } from '@/lib/payments/documentoPagadorServidor'
 import { urlBoldSegunTienda } from '@/lib/payments/boldVentanaServidor'
+import { CODIGOS_METODO_WOMPI, cobrarEnTiendaPasarela } from '@/lib/payments/cobroEnTiendaServidor'
 
 export const dynamic = 'force-dynamic'
 
@@ -806,6 +807,16 @@ export async function POST(request: NextRequest) {
       // Otra pasarela: la URL de siempre.
     }
 
+    // Wompi en su Widget encima de la tienda (docs.wompi.co › Widget & Checkout Web), salvo que el ERP
+    // apague «Cobrar dentro de la tienda». La URL del Web Checkout NO cambia (misma firma, referencia,
+    // monto y URL de retorno): el navegador la traduce al Widget y, si no puede, redirige con ella.
+    let ventanaWompi = false
+    if (resolvedGateway === 'wompi_co') {
+      ventanaWompi = await cobrarEnTiendaPasarela(supabase, Number(order.organization_id), CODIGOS_METODO_WOMPI)
+    } else {
+      // Otra pasarela: sin la marca (redirige o abre su propia ventana, como hasta hoy).
+    }
+
     // Bold: el documento NO va en la URL de /checkout/bold (es una URL de la tienda). Viaja aparte,
     // en la respuesta, y el navegador lo pone en la configuración del botón de Bold.
     let boldCustomerData: string | null = null
@@ -901,6 +912,7 @@ export async function POST(request: NextRequest) {
       source: resolvedSource,
       sourceId: isDepositoMesa || isAbonoMesa || isAnticipo ? sourceId : isParkingPass ? sourceId : isTripTicket ? sourceId : isMembership ? sourceId : isReservation ? sourceId : order.id,
       ...(boldCustomerData ? { boldCustomerData } : {}),
+      ...(ventanaWompi ? { ventanaWompi: true } : {}),
     })
   } catch (error: any) {
     console.error('[Checkout Init] Error:', error)

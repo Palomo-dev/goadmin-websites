@@ -29,6 +29,7 @@ const leer = (r) => readFileSync(join(ROOT, r), 'utf8').replace(/\r\n/g, '\n')
 
 const V = await import('../lib/payments/boldVentana.ts')
 const S = await import('../lib/payments/boldVentanaServidor.ts')
+const { ventanaDeRespuesta } = await import('../lib/payments/ventanaPasarela.ts')
 
 const problemas = []
 let casos = 0
@@ -75,9 +76,10 @@ function baseSimulada(filas, { error = null, lanza = false } = {}) {
       const q = {
         select() { return q },
         eq(c, v) { filtros[c] = v; return q },
-        limit() {
+        in(c, lista) {
+          filtros[c] = lista
           consultas.push({ tabla, filtros: { ...filtros } })
-          const data = filas.filter((f) => Object.entries(filtros).every(([c, v]) => f[c] === v))
+          const data = filas.filter((f) => Object.entries(filtros).every(([k, v]) => (Array.isArray(v) ? v.includes(f[k]) : f[k] === v)))
           return Promise.resolve(error ? { data: null, error } : { data, error: null })
         },
       }
@@ -95,7 +97,7 @@ function baseSimulada(filas, { error = null, lanza = false } = {}) {
   check(await S.urlBoldSegunTienda(sb, 358, base) === conVentana, 'org sin la clave: ventana')
   check(await S.urlBoldSegunTienda(sb, 333, base) === base, 'org con el interruptor apagado: redirección (URL de antes)')
   check(await S.urlBoldSegunTienda(sb, 999, base) === conVentana, 'org sin fila: ventana (por defecto)')
-  check(sb.consultas.every((c) => c.tabla === 'organization_payment_methods' && c.filtros.payment_method_code === 'bold_link'), 'lee solo la fila bold_link')
+  check(sb.consultas.every((c) => c.tabla === 'organization_payment_methods' && JSON.stringify(c.filtros.payment_method_code) === '["bold_link"]'), 'lee solo la fila bold_link')
   check(sb.consultas.map((c) => c.filtros.organization_id).join(',') === '358,333,999', 'filtra por la organización que le pasan')
   check(await S.urlBoldSegunTienda(baseSimulada([], { error: { message: 'x' } }), 1, base) === conVentana, 'error de lectura: ventana')
   check(await S.urlBoldSegunTienda(baseSimulada([], { lanza: true }), 1, base) === conVentana, 'si la base lanza, no lanza')
@@ -141,9 +143,9 @@ const C = await import('../lib/payments/boldCheckoutCliente.ts')
 {
   const ahora = 1_800_000_000_000
   const payload = { organizationId: 358, customer: { email: 'a@b.test', name: 'Ana' }, items: [{ id: 1, quantity: 2, price: 69000 }], subtotal: 138000, shipping: 9000, total: 151000, paymentMethod: 'bold_link', deliveryType: 'delivery' }
-  const previo = V.pedidoEnVentana({ url: conVentana, payload, orderNumber: 'WO-1', orderId: 'u-1', trackingToken: 'tok', anticipo: false, ahora })
+  const previo = V.pedidoEnVentana({ ventana: ventanaDeRespuesta('bold_link', { checkoutUrl: conVentana }), payload, orderNumber: 'WO-1', orderId: 'u-1', trackingToken: 'tok', anticipo: false, ahora })
   check(previo && previo.referencia === 'WO-1' && previo.metodo === 'bold_link' && previo.trackingToken === 'tok', 'recuerda el pedido abierto en ventana')
-  check(V.pedidoEnVentana({ url: base, payload, orderNumber: 'WO-1', anticipo: false, ahora }) === null, 'con redirección no recuerda nada')
+  check(V.pedidoEnVentana({ ventana: ventanaDeRespuesta('bold_link', { checkoutUrl: base }), payload, orderNumber: 'WO-1', anticipo: false, ahora }) === null, 'con redirección no recuerda nada')
   check(V.accionAlPagarOtraVez(null, payload, true, ahora).tipo === 'nuevo', 'sin pedido abierto: pedido nuevo (lo de siempre)')
   const mismo = V.accionAlPagarOtraVez(previo, { ...payload, items: [{ price: 69000, quantity: 2, id: 1 }] }, true, ahora + 60_000)
   check(mismo.tipo === 'reabrir' && mismo.referencia === 'WO-1', 'mismos datos (otro orden de claves): la misma ventana')
@@ -157,7 +159,7 @@ const C = await import('../lib/payments/boldCheckoutCliente.ts')
   check(V.accionAlPagarOtraVez(previo, payload, true, ahora - 1).tipo === 'nuevo', 'reloj hacia atrás: pedido nuevo')
 
   const pa = { ...payload, paymentMethod: 'cash', anticipoPasarela: 'bold_link' }
-  const ant = V.pedidoEnVentana({ url: conVentana, payload: pa, orderNumber: 'WO-2', orderId: 'uuid-2', anticipo: true, ahora })
+  const ant = V.pedidoEnVentana({ ventana: ventanaDeRespuesta('bold', { checkoutUrl: conVentana }), payload: pa, orderNumber: 'WO-2', orderId: 'uuid-2', anticipo: true, ahora })
   check(ant.anticipo === true && ant.anticipoPasarela === 'bold_link' && ant.metodo === 'cash', 'anticipo: recuerda la pasarela del anticipo')
   const a1 = V.accionAlPagarOtraVez(ant, pa, false, ahora)
   check(a1.tipo === 'reabrir' && a1.cuerpo.source === 'anticipo_pedido' && a1.cuerpo.sourceId === 'uuid-2', 'anticipo igual: la misma ventana (respaldo anticipo_pedido)')
@@ -207,13 +209,13 @@ check(correrScript({ enMarco: true, mismoOrigen: true, accesoLanza: true }).leng
   const iAccion = w.indexOf('const accionVentana = accionAlPagarOtraVez(pedidoVentanaRef.current, orderPayload')
   check(iAccion > 0 && iAccion < w.indexOf("const orderRes = await fetch('/api/orders'"), 'checkout: decide ANTES de crear el pedido')
   check(/if \(accionVentana\.tipo !== 'nuevo' && pedidoVentanaRef\.current\) \{\n\s+await cobrarPedidoEnVentana\(accionVentana, pedidoVentanaRef\.current\)\n\s+return\n\s+\} else \{\n\s+pedidoVentanaRef\.current = null\n\s+\}/.test(w), 'checkout: mismo pedido o el de siempre (con su else)')
-  check((w.match(/pedidoVentanaRef\.current = BOLD_CODES\.has\(/g) || []).length === 2, 'checkout: recuerda el pedido en el pago completo y en el anticipo')
-  check(/if \(accion\.tipo === 'reabrir' && reabrirVentanaBold\(accion\.referencia\)\) return/.test(w), 'checkout: primero la misma ventana')
+  check((w.match(/pedidoVentanaRef\.current = pedidoEnVentana\(\{ ventana: ventanaDeRespuesta\(/g) || []).length === 2, 'checkout: recuerda el pedido en el pago completo y en el anticipo')
+  check(/if \(accion\.tipo === 'reabrir' && \(reabrirVentanaBold\(accion\.referencia\) \|\| reabrirVentanaWompi\(accion\.referencia\)\)\) return/.test(w), 'checkout: primero la misma ventana')
   check(w.includes("body: JSON.stringify({ ...accion.cuerpo, returnUrl: `${window.location.origin}/checkout/resultado`"), 'checkout: el mismo pedido por /api/checkout/init con la URL de retorno de siempre')
   check(!/cobrarPedidoEnVentana[\s\S]{0,200}\/api\/orders/.test(w.slice(w.indexOf('const cobrarPedidoEnVentana'))), 'checkout: cobrar otra vez no crea pedido')
 
   const t = leer('app/pedido/[id]/OrderTracker.tsx')
-  check(/if \(CODIGOS_BOLD\.has\(gateway\) && reabrirVentanaBold\(referenciaBold\)\) return/.test(t), 'consulta del pedido: la misma ventana antes de pedir enlace')
+  check(/if \(CODIGOS_BOLD\.has\(gateway\) && reabrirVentanaBold\(referenciaPasarela\)\) return/.test(t), 'consulta del pedido: la misma ventana antes de pedir enlace')
 
   check(existsSync(join(ROOT, 'app/checkout/resultado/layout.tsx')) && leer('app/checkout/resultado/layout.tsx').includes('SCRIPT_SALIR_DEL_MARCO'), 'resultado: se sale del marco')
 

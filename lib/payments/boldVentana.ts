@@ -111,11 +111,12 @@ export function huellaPedido(payload: Record<string, unknown>): string {
 }
 
 /**
- * Lo que se recuerda tras crear el pedido y abrir Bold. null si la URL no abre en ventana (redirección
- * de antes: la página se va y no hay nada que recordar).
+ * Lo que se recuerda tras crear el pedido y abrir la pasarela en ventana (Bold o Wompi:
+ * ventanaPasarela.ts → `ventana`). null si no abre en ventana (redirección de antes: la página se va
+ * y no hay nada que recordar).
  */
 export function pedidoEnVentana(d: {
-  url: unknown
+  ventana: { referencia: string | null } | null
   payload: Record<string, unknown>
   orderNumber: string
   orderId?: unknown
@@ -123,7 +124,7 @@ export function pedidoEnVentana(d: {
   anticipo: boolean
   ahora: number
 }): PedidoEnVentana | null {
-  if (!abreEnVentana(d.url)) return null
+  if (!d.ventana) return null
   const anticipoPasarela = d.payload.anticipoPasarela
   return {
     huella: huellaPedido(d.payload),
@@ -133,7 +134,7 @@ export function pedidoEnVentana(d: {
     orderNumber: d.orderNumber,
     orderId: typeof d.orderId === 'string' && d.orderId ? d.orderId : null,
     trackingToken: typeof d.trackingToken === 'string' && d.trackingToken ? d.trackingToken : null,
-    referencia: referenciaBold(d.url),
+    referencia: d.ventana.referencia,
     creadoEn: d.ahora,
   }
 }

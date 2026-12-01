@@ -42,6 +42,7 @@ import {
   type VistaPedido,
 } from '@/lib/orders/consultaPedido'
 import { abrirBoldDesdeUrl, reabrirVentanaBold } from '@/lib/payments/boldCheckoutCliente'
+import { abrirWompiEnVentana, reabrirVentanaWompi } from '@/lib/payments/wompiVentanaCliente'
 import { referenciaAnticipo } from '@/lib/contraentrega/referenciaAnticipo'
 import { codigoConector } from '@/lib/contraentrega/textosContraentrega'
 import { SiluetaPedido } from '@/components/site/rastreo/SiluetaPedido'
@@ -189,6 +190,7 @@ function useEsComputador(activo: boolean): boolean {
 
 /** Mismos códigos de Bold que el checkout (`CheckoutWizard`): se abre su pago directo. */
 const CODIGOS_BOLD = new Set(['bold', 'bold_link'])
+const CODIGOS_WOMPI = new Set(['wompi', 'wompi_co', 'card'])
 
 /**
  * El token de seguimiento no se queda en la barra de direcciones: la página carga el píxel de Meta
@@ -454,10 +456,11 @@ export function OrderTracker({ orderIdentifier, primaryColor, token: tokenDelEnl
 
   const pagar = useCallback(async (gateway: string) => {
     if (!data) return
-    // Bold en ventana encima de la tienda que el comprador cerró sin pagar: la MISMA ventana, sin
-    // pedir otro enlace (la referencia es la que cobra Bold: el número del pedido o `ANT-<id>`).
-    const referenciaBold = data.order.anticipo?.estado === 'pending' ? referenciaAnticipo(String(data.order.id)) : data.order.orderNumber
-    if (CODIGOS_BOLD.has(gateway) && reabrirVentanaBold(referenciaBold)) return
+    // Bold o Wompi en ventana encima de la tienda que el comprador cerró sin pagar: la MISMA ventana,
+    // sin pedir otro enlace (la referencia es la que cobra la pasarela: el número del pedido o `ANT-<id>`).
+    const referenciaPasarela = data.order.anticipo?.estado === 'pending' ? referenciaAnticipo(String(data.order.id)) : data.order.orderNumber
+    if (CODIGOS_BOLD.has(gateway) && reabrirVentanaBold(referenciaPasarela)) return
+    if (CODIGOS_WOMPI.has(gateway) && reabrirVentanaWompi(referenciaPasarela)) return
     setPagando(gateway)
     setErrorPago(null)
     try {
@@ -474,6 +477,11 @@ export function OrderTracker({ orderIdentifier, primaryColor, token: tokenDelEnl
       if (res.ok && j.checkoutUrl) {
         // Bold: su pago directo, como el checkout; si no abre, la URL de respaldo.
         if (CODIGOS_BOLD.has(gateway) && (await abrirBoldDesdeUrl(j.checkoutUrl, j.boldCustomerData))) {
+          setPagando(null)
+          return
+        }
+        // Wompi en su Widget encima de la tienda si el servidor lo pidió; si no, redirige.
+        if (await abrirWompiEnVentana(j)) {
           setPagando(null)
           return
         }

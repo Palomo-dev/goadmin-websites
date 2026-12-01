@@ -41,6 +41,8 @@ import { sedeDePedidoWeb } from '@/lib/orders/pedidoWeb'
 import { trackMetaPurchase } from '@/components/site/MetaPixelEvents'
 import { abrirBoldDesdeUrl, cargarLibreriaBold, reabrirVentanaBold } from '@/lib/payments/boldCheckoutCliente'
 import { accionAlPagarOtraVez, pedidoEnVentana, type AccionPagarOtraVez, type PedidoEnVentana } from '@/lib/payments/boldVentana'
+import { ventanaDeRespuesta } from '@/lib/payments/ventanaPasarela'
+import { abrirWompiEnVentana, reabrirVentanaWompi } from '@/lib/payments/wompiVentanaCliente'
 import { aplicarPreciosNuevos, esCuponNoValido, mensajeErrorPedido, mensajePreciosCambiados, preciosCambiados } from '@/lib/checkout/respuesta-pedido'
 import { DetalleContraentrega, MotivoContraentrega, ResumenPagoContraentrega, lineaOpcionContraentrega, textoBotonAnticipo, useContraentrega } from '@/components/site/contraentrega/OpcionContraentrega'
 import { textoMedios, textoMotivo } from '@/lib/contraentrega/textosContraentrega'
@@ -1220,11 +1222,10 @@ export function CheckoutWizard({ organizationId, primaryColor, paymentMethods: t
         localStorage.removeItem(getCartKey(organizationSubdomain || '', branchId))
         window.dispatchEvent(new CustomEvent('cart-updated'))
         if (initAnticipo.ok && datosAnticipo.checkoutUrl) {
-          // Bold en ventana: se recuerda el pedido por si el comprador la cierra sin pagar (redirección: null).
-          pedidoVentanaRef.current = BOLD_CODES.has(orderData.anticipo.pasarela)
-            ? pedidoEnVentana({ url: datosAnticipo.checkoutUrl, payload: orderPayload, orderNumber: createdOrderNumber, orderId: orderData.orderId, trackingToken: orderData.trackingToken, anticipo: true, ahora: Date.now() })
-            : null
+          // Bold o Wompi en ventana: se recuerda el pedido por si el comprador la cierra sin pagar (redirección: null).
+          pedidoVentanaRef.current = pedidoEnVentana({ ventana: ventanaDeRespuesta(orderData.anticipo.pasarela, datosAnticipo), payload: orderPayload, orderNumber: createdOrderNumber, orderId: orderData.orderId, trackingToken: orderData.trackingToken, anticipo: true, ahora: Date.now() })
           if (BOLD_CODES.has(orderData.anticipo.pasarela) && (await abrirBoldDesdeUrl(datosAnticipo.checkoutUrl, datosAnticipo.boldCustomerData))) return
+          if (await abrirWompiEnVentana(datosAnticipo)) return
           window.location.href = datosAnticipo.checkoutUrl
           return
         } else {
@@ -1278,11 +1279,11 @@ export function CheckoutWizard({ organizationId, primaryColor, paymentMethods: t
 
           // Bold: abrir su pago directo, sin la página intermedia /checkout/bold (2026-11-21).
           // Si no se puede (librería sin cargar, red), esa página queda de respaldo. En ventana encima
-          // de la tienda se recuerda el pedido por si el comprador la cierra sin pagar.
-          pedidoVentanaRef.current = BOLD_CODES.has(paymentMethod)
-            ? pedidoEnVentana({ url: initData.checkoutUrl, payload: orderPayload, orderNumber: createdOrderNumber, orderId: orderData.orderId, trackingToken: orderData.trackingToken, anticipo: false, ahora: Date.now() })
-            : null
+          // de la tienda (Bold o Wompi) se recuerda el pedido por si el comprador la cierra sin pagar.
+          pedidoVentanaRef.current = pedidoEnVentana({ ventana: ventanaDeRespuesta(paymentMethod, initData), payload: orderPayload, orderNumber: createdOrderNumber, orderId: orderData.orderId, trackingToken: orderData.trackingToken, anticipo: false, ahora: Date.now() })
           if (BOLD_CODES.has(paymentMethod) && (await abrirBoldDesdeUrl(initData.checkoutUrl, initData.boldCustomerData))) return
+          // Wompi en su Widget encima de la tienda si el servidor lo pidió (`ventanaWompi`); si no, redirige.
+          if (await abrirWompiEnVentana(initData)) return
 
           // Redirigir a la pasarela de pago
           window.location.href = initData.checkoutUrl
@@ -1337,7 +1338,7 @@ export function CheckoutWizard({ organizationId, primaryColor, paymentMethods: t
   // la MISMA ventana (sin enlace nuevo); si no está o se eligió otra pasarela, /api/checkout/init sobre
   // ese pedido, como «Intentar de nuevo» del pago rechazado (el servidor valida y cambia el método).
   const cobrarPedidoEnVentana = async (accion: Exclude<AccionPagarOtraVez, { tipo: 'nuevo' }>, previo: PedidoEnVentana) => {
-    if (accion.tipo === 'reabrir' && reabrirVentanaBold(accion.referencia)) return
+    if (accion.tipo === 'reabrir' && (reabrirVentanaBold(accion.referencia) || reabrirVentanaWompi(accion.referencia))) return
     const res = await fetch('/api/checkout/init', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -1348,9 +1349,7 @@ export function CheckoutWizard({ organizationId, primaryColor, paymentMethods: t
       const gateway = accion.cuerpo.gateway
       // Mismo pedido y mismos datos: la huella y la hora del pedido no cambian; sí el método y la
       // ventana. Otra pasarela que redirige: la página se va (null).
-      const siguiente = BOLD_CODES.has(gateway)
-        ? pedidoEnVentana({ url: datos.checkoutUrl, payload: {}, orderNumber: previo.orderNumber, anticipo: previo.anticipo, ahora: previo.creadoEn })
-        : null
+      const siguiente = ventanaDeRespuesta(gateway, datos)
       pedidoVentanaRef.current = siguiente
         ? { ...previo, metodo: paymentMethod, anticipoPasarela: previo.anticipo ? gateway : null, referencia: siguiente.referencia }
         : null
@@ -1369,6 +1368,7 @@ export function CheckoutWizard({ organizationId, primaryColor, paymentMethods: t
         // Anticipo: el pedido sigue en efectivo; la consulta del pedido muestra el anticipo.
       }
       if (BOLD_CODES.has(gateway) && (await abrirBoldDesdeUrl(datos.checkoutUrl, datos.boldCustomerData))) return
+      if (await abrirWompiEnVentana(datos)) return
       window.location.href = datos.checkoutUrl
       return
     } else {
@@ -1410,6 +1410,7 @@ export function CheckoutWizard({ organizationId, primaryColor, paymentMethods: t
         localStorage.removeItem(cartKey)
         window.dispatchEvent(new CustomEvent('cart-updated'))
         if (BOLD_CODES.has(gateway) && (await abrirBoldDesdeUrl(datos.checkoutUrl, datos.boldCustomerData))) return
+        if (await abrirWompiEnVentana(datos)) return
         window.location.href = datos.checkoutUrl
         return
       } else {

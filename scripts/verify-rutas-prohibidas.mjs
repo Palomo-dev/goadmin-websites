@@ -328,6 +328,27 @@ const PROHIBIDAS = [
  *   sin crear otro; si algo cambió o eligió efectivo/transferencia, el pedido nuevo de siempre (`else`).
  *   No toca el payload de /api/orders ni la creación del pedido.
  * Vence el 2026-12-14. Comprobado por scripts/verify-bold-ventana.mjs y verify-documento-pagador.mjs.
+ *
+ * 2026-11-30 — Wompi en su Widget encima de la tienda (ampliación aprobada por el dueño: mismo patrón
+ * que Bold). Lo nuevo vive FUERA de las rutas del dinero (lib/payments/wompiVentana.ts, puro;
+ * wompiVentanaCliente.ts; ventanaPasarela.ts; cobroEnTiendaServidor.ts). En ellas, solo:
+ * - app/api/checkout/init/route.ts: con Wompi, lee el interruptor «Cobrar dentro de la tienda» de las
+ *   filas wompi/wompi_co de la organización del pedido y suma `ventanaWompi: true` a la respuesta; su
+ *   `else`: sin la marca. La URL del Web Checkout, la firma, la referencia, el monto y la URL de
+ *   retorno NO cambian (el navegador traduce esa URL al Widget; si no puede, redirige con ella).
+ * - components/site/CheckoutWizard.tsx: después del intento de Bold, `abrirWompiEnVentana(respuesta)`
+ *   (pago, anticipo, cobrar otra vez y reintento); si no abre, la redirección de siempre. Recuerda el
+ *   pedido igual que con Bold (`ventanaDeRespuesta`) y reabre la MISMA ventana si se cierra sin pagar.
+ * Vence el 2026-12-14. Comprobado por scripts/verify-wompi-ventana.mjs y verify-bold-ventana.mjs.
+ */
+/*
+ * 2026-11-30 — Carrito sin terminar (Figma «16 Sitio web» 3336:98648, fase 3, aprobado por el dueño):
+ * - components/site/CheckoutWizard.tsx: (1) la casilla «Recuérdame mi carrito si no termino» bajo
+ *   el correo, SIN marcar (estado nuevo, sin tocar la validación); (2) `useCarritoGuardado`: guarda
+ *   el carrito en /api/carrito/guardar con debounce, anónimo salvo la casilla; (3) tras crear el
+ *   pedido, `marcarCarritoRecuperado` (fetch sin esperar). No cambia el payload de /api/orders, el
+ *   cobro, las pasarelas ni el handleSubmit. Vence el 2026-12-15. Comprobado por
+ *   scripts/verify-recordatorio-compra.mjs.
  */
 const PERMITIDAS_TEMPORALES = [
   { ruta: 'app/api/orders/route.ts', hasta: '2026-12-07', motivo: 'Logística Fase 1: envío decidido en el servidor' },
@@ -371,6 +392,9 @@ const PERMITIDAS_TEMPORALES = [
   { ruta: 'app/api/orders/[id]/tracking/route.ts', hasta: '2026-12-10', motivo: 'Uso de la pasarela: «Pagar con otro medio» sin las «solo anticipo» (o sin las «solo pago completo» si falta el anticipo)' },
   { ruta: 'app/api/checkout/init/route.ts', hasta: '2026-12-14', motivo: 'Bold en ventana encima de la tienda: renderMode=embedded según el interruptor del ERP (sin tocar firma ni monto)' },
   { ruta: 'components/site/CheckoutWizard.tsx', hasta: '2026-12-14', motivo: 'Bold en ventana: cerrar sin pagar y «Pagar» otra vez cobra el MISMO pedido' },
+  { ruta: 'app/api/checkout/init/route.ts', hasta: '2026-12-14', motivo: 'Wompi en su Widget: marca ventanaWompi según el interruptor del ERP (URL, firma y monto sin cambios)' },
+  { ruta: 'components/site/CheckoutWizard.tsx', hasta: '2026-12-14', motivo: 'Wompi en su Widget encima de la tienda, o la redirección de siempre' },
+  { ruta: 'components/site/CheckoutWizard.tsx', hasta: '2026-12-15', motivo: 'Carrito sin terminar: casilla «Recuérdame mi carrito» (sin marcar), carrito guardado anónimo con debounce y «recuperado» al crear el pedido (no toca el pago)' },
 ]
 
 /** Día calendario de hoy en Bogotá (YYYY-MM-DD), sin pasar por UTC. */
