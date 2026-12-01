@@ -8,6 +8,7 @@
  */
 
 import { createAdminClient } from '@/lib/supabase/server'
+import { filterStockByBranches, getAvailableStock } from '@/lib/stock'
 import { esSede, leerCartaSede, resolverSedeCarta, type CartaSede } from '@/lib/products/carta-sede'
 import { leerDatosPrecio } from '@/lib/products/precio-servidor-lectura'
 import { resolverLineasPedido } from '@/lib/products/precio-servidor'
@@ -49,6 +50,13 @@ export type ResultadoRetoma =
       rutaCheckout: string
       branchId: number | null
       cliente: DatosClienteRetomar
+      /**
+       * Existencias reales de la sede de la carta por producto de las líneas (2026-11-30,
+       * Figma 3336:98648): `null` = no rastrea inventario. Lo agotado ya va en `omitidos`.
+       */
+      existencias: Record<number, number | null>
+      /** Sede con la que se leyeron los precios. */
+      sedeCarta: number | null
     }
 
 interface FilaItem {
@@ -164,7 +172,7 @@ export async function cargarRetoma(organizationId: number, orderId: string, opci
     })
   }
   if (lineasCliente.length === 0) {
-    return { tipo: 'retomar', recompra, ...base, lineas: [], omitidos }
+    return { tipo: 'retomar', recompra, ...base, lineas: [], omitidos, existencias: {}, sedeCarta: null }
   }
 
   const productIds = lineasCliente.map((l) => l.productId)
@@ -182,8 +190,17 @@ export async function cargarRetoma(organizationId: number, orderId: string, opci
   }
   const resuelto = resolverLineasPedido(lineasCliente, lectura.datos, { organizationId, carta })
   const ficha = await fichaDeProductos(sb, organizationId, resuelto.lineas.map((l) => l.productId))
+  // Mismas sedes que el catálogo muestra: la sede publicada del enlace o las que surten la web.
+  const sedesStock = destino.branchId ? [destino.branchId] : await (await import('@/lib/supabase/queries')).getWebStockBranchIds(organizationId)
+  const existencias = await existenciasDeProductos(sb, organizationId, resuelto.lineas.map((l) => l.productId), sedesStock)
   const lineas: LineaRetoma[] = []
   for (const l of resuelto.lineas) {
+    // Lo agotado no entra al carrito: se avisa (Figma 3336:98648, «omite lo agotado»).
+    const stock = existencias[l.productId]
+    if (stock !== undefined && stock !== null && stock <= 0) {
+      omitidos.push({ nombre: l.nombre, detalle: 'se agotó' })
+      continue
+    }
     const producto = ficha.get(l.productId)
     const linea = lineaRetoma({
       productId: l.productId,
@@ -206,7 +223,42 @@ export async function cargarRetoma(organizationId: number, orderId: string, opci
   for (const p of resuelto.problemas) {
     omitidos.push({ nombre: p.nombre, detalle: p.detalle })
   }
-  return { tipo: 'retomar', recompra, ...base, lineas, omitidos }
+  return { tipo: 'retomar', recompra, ...base, lineas, omitidos, existencias, sedeCarta: esSede(sedeCarta) ? sedeCarta : null }
+}
+
+/**
+ * Existencias disponibles (`qty_on_hand − qty_reserved`) por producto: `null` si no rastrea
+ * inventario (`track_stock` distinto de true), como `getAvailableStock`, con las sedes que el
+ * catálogo muestra (`filterStockByBranches`; `null` = todas). Si la lectura falla, `{}`: nada se da
+ * por agotado.
+ */
+async function existenciasDeProductos(
+  sb: any,
+  organizationId: number,
+  productIds: number[],
+  sedes: number[] | null,
+): Promise<Record<number, number | null>> {
+  const salida: Record<number, number | null> = {}
+  const ids = Array.from(new Set(productIds.filter((id) => Number.isInteger(id) && id > 0)))
+  if (ids.length === 0) return salida
+  const { data, error } = await sb
+    .from('products')
+    .select('id, track_stock, stock_levels ( branch_id, qty_on_hand, qty_reserved )')
+    .eq('organization_id', organizationId)
+    .in('id', ids)
+  if (error) {
+    console.error('[retomar] No se pudieron leer las existencias', { organizationId, error: error.message })
+    return salida
+  }
+  const filas = filterStockByBranches(
+    ((data || []) as any[]).map((f) => ({ id: Number(f.id), track_stock: f.track_stock === true, stock_levels: Array.isArray(f.stock_levels) ? f.stock_levels : [] })),
+    sedes,
+  )
+  for (const fila of filas) {
+    if (!Number.isInteger(fila.id)) continue
+    salida[fila.id] = getAvailableStock(fila)
+  }
+  return salida
 }
 
 function baseImagen(): string {

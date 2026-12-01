@@ -313,20 +313,8 @@ igual(
   'el nombre del pedido se parte para el checkout',
 )
 
-const copia = textos.textosCorreoCompraPendiente({ orderNumber: 'A-1', nombreTienda: 'Tienda Norte' })
-igual(copia.titulo, 'Tu compra quedó pendiente', 'título')
-igual(copia.boton, 'Retomar mi compra', 'botón')
-igual(copia.asunto, 'Tu compra quedó pendiente — Tienda Norte', 'asunto con la tienda')
-check(copia.mensajeHtml.includes('no se completó') && copia.mensajeHtml.includes('siguen disponibles'), 'el párrafo dice que no se completó')
-check(copia.mensajeHtml.includes('<strong>A-1</strong>'), 'el número va en el párrafo')
-
-const inyeccion = textos.textosCorreoCompraPendiente({
-  orderNumber: '<script>',
-  nombreTienda: 'Tienda\r\nBcc: otro@ejemplo.com',
-})
-check(!inyeccion.mensajeHtml.includes('<script>'), 'el número no entra como HTML')
-check(!inyeccion.asunto.includes('\n') && !inyeccion.asunto.includes('\r'), 'el asunto no parte el encabezado')
-igual(inyeccion.asunto, 'Tu compra quedó pendiente — Tienda Bcc: otro@ejemplo.com', 'el salto de línea del nombre se aplana')
+// 2026-11-30: el texto del correo vive en lib/email/recordatoriosComprador.ts (copia del ERP);
+// lo comprueba scripts/verify-recordatorio-compra.mjs.
 
 const ruta = token.rutaRetomar(7, '11111111-1111-1111-1111-111111111111')
 check(typeof ruta === 'string' && ruta.startsWith('/retomar/11111111-1111-1111-1111-111111111111?t='), 'el enlace lleva el id y el token')
@@ -338,7 +326,7 @@ const correo = await readFile(join(ROOT, 'lib/email/send-order-confirmation.ts')
 check(correo.includes('¡Pago confirmado!'), 'el pago confirmado conserva su título')
 check(correo.includes('Recibimos tu pedido'), 'el pedido recibido conserva su título')
 check(correo.includes('Seguir mi pedido'), 'el botón de seguimiento sigue')
-check(correo.includes('compraPendiente') && correo.includes('textosCorreoCompraPendiente'), 'el pendiente usa los textos nuevos')
+check(correo.includes('compraPendiente') && correo.includes('correoCompraPendiente('), 'el pendiente usa el armado único de los recordatorios')
 // 2026-11-30: el correo se arma con la plantilla única (lib/email/plantillaComprador.ts, copia del ERP).
 const plantilla = await readFile(join(ROOT, 'lib/email/plantillaComprador.ts'), 'utf8')
 const bloquePendiente = correo.slice(correo.indexOf('if (data.compraPendiente) {'), correo.indexOf('if (data.pagoRechazado) {'))

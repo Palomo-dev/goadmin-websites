@@ -21,25 +21,12 @@ function nombrePlano(valor: string): string {
   return valor.replace(/[\r\n]/g, ' ').replace(/\s+/g, ' ').trim()
 }
 
+/** Título, párrafo (HTML), botón y asunto de un correo de pedido. */
 export interface TextosCorreoCompraPendiente {
   titulo: string
   mensajeHtml: string
   boton: string
   asunto: string
-}
-
-export function textosCorreoCompraPendiente(entrada: {
-  orderNumber: string
-  nombreTienda: string
-}): TextosCorreoCompraPendiente {
-  const nombre = nombrePlano(entrada.nombreTienda || '')
-  const numero = escapeHtml(entrada.orderNumber || '')
-  return {
-    titulo: 'Tu compra quedó pendiente',
-    mensajeHtml: `Tu pedido <strong>${numero}</strong> no se completó. Tus productos siguen disponibles.`,
-    boton: 'Retomar mi compra',
-    asunto: nombre ? `Tu compra quedó pendiente — ${nombre}` : 'Tu compra quedó pendiente',
-  }
 }
 
 /** Anticipo de una contraentrega aún sin pagar. `hasta` ya viene en la zona de la sede. */

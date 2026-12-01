@@ -1,6 +1,12 @@
 /**
  * Cola del correo «Tu compra quedó pendiente».
  *
+ * 2026-11-30 (Figma 3336:98648): cada tienda elige en Avisos al cliente si sale, la espera (1 o 2 h
+ * después de vencer) y el horario (8:00 a 20:00 de la tienda por defecto); la base lo aplica al
+ * reclamar (`fn_recordatorio_listo`) y respeta la baja (`fn_recordatorio_baja`). Aquí se mira desde
+ * la espera mínima. El segundo recordatorio a las 24 h (apagado por defecto) lo escoge
+ * `fn_compra_pendiente_segundo` y se reclama en `web_order_email_log` antes de enviar.
+ *
  * La dispara solo pg_cron, cada 15 minutos, contra el proyecto que tiene la
  * clave de servicio. No la reclama el cron de cada minuto ni el otro proyecto
  * de Vercel: los dos compartirían el mismo `vercel.json` y duplicarían el envío.
@@ -18,7 +24,8 @@
 
 import { claveResend } from '@/lib/orders/claveResend'
 import { enviarCorreoCompraPendiente } from '@/lib/orders/correoCompraPendiente'
-import { ESPERA_COMPRA_PENDIENTE_MS, VENTANA_COMPRA_PENDIENTE_MS } from '@/lib/orders/compraPendiente'
+import { reclamarCorreoPedido } from '@/lib/email/registrarCorreoPedido'
+import { ESPERA_COMPRA_PENDIENTE_MS, ESPERA_MINIMA_COMPRA_PENDIENTE_MS, VENTANA_COMPRA_PENDIENTE_MS } from '@/lib/orders/compraPendiente'
 
 export class ErrorReclamoCola extends Error {
   readonly sqlstate: string | null
@@ -53,6 +60,8 @@ export interface ResultadoColaCompraPendiente {
   enviados: number
   omitidos: number
   reintentos: number
+  /** Segundos recordatorios (24 h) enviados en esta corrida. */
+  segundos?: number
   /** `sin_resend`: no hay clave; no se tocó la cola. */
   motivo?: 'sin_resend'
 }
@@ -81,7 +90,8 @@ export async function procesarColaCompraPendiente(supabase: ClienteRecibido): Pr
     return { revisados: 0, enviados: 0, omitidos: 0, reintentos: 0, motivo: 'sin_resend' }
   }
   const ahora = new Date()
-  const hasta = new Date(ahora.getTime() - ESPERA_COMPRA_PENDIENTE_MS).toISOString()
+  // La espera de cada tienda (1 o 2 h; por defecto ESPERA_COMPRA_PENDIENTE_MS) la aplica la base.
+  const hasta = new Date(ahora.getTime() - Math.min(ESPERA_MINIMA_COMPRA_PENDIENTE_MS, ESPERA_COMPRA_PENDIENTE_MS)).toISOString()
   const desde = new Date(ahora.getTime() - VENTANA_COMPRA_PENDIENTE_MS).toISOString()
   const { data, error } = await sb.rpc('fn_reclamar_cola_compra_pendiente', {
     p_desde: desde,
@@ -114,5 +124,33 @@ export async function procesarColaCompraPendiente(supabase: ClienteRecibido): Pr
       resultado.reintentos += 1
     }
   }
+  resultado.segundos = await segundosRecordatorios(sb)
   return resultado
+}
+
+/**
+ * Segundo recordatorio a las 24 h (solo las tiendas que lo prendieron). Un fallo aquí no tumba la
+ * corrida del primero. El reclamo es único por pedido: dos corridas a la vez no mandan dos correos.
+ */
+async function segundosRecordatorios(sb: ClienteCola): Promise<number> {
+  const { data, error } = await sb.rpc('fn_compra_pendiente_segundo', { p_lote: LOTE })
+  if (error) {
+    console.error('[carritos-abandonados] No se pudo leer el segundo recordatorio', { mensajePostgres: detallePostgres(error).mensaje })
+    return 0
+  }
+  let enviados = 0
+  for (const fila of (Array.isArray(data) ? data : []) as { web_order_id: string; organization_id: number }[]) {
+    const { data: pedido } = await sb.from('web_orders').select('customer_email').eq('id', fila.web_order_id).maybeSingle()
+    if (!pedido?.customer_email) continue
+    const reclamo = await reclamarCorreoPedido(sb, {
+      webOrderId: fila.web_order_id,
+      organizationId: Number(fila.organization_id),
+      email: String(pedido.customer_email),
+      tipo: 'compra_pendiente_2',
+    })
+    if (!reclamo.ok) continue
+    const envio = await enviarCorreoCompraPendiente(fila.web_order_id, { segundo: { reclamoId: reclamo.id } })
+    if (envio.accion === 'enviado') enviados += 1
+  }
+  return enviados
 }

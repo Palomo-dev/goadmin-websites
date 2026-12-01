@@ -8,7 +8,8 @@
  * `web_order_email_log_tipo_check`. Mientras no, `reclamarCorreoPedido` devuelve el 23514 y el
  * recordatorio no sale (falla cerrado: sin registro no hay forma de no repetirlo).
  */
-export type TipoCorreoPedido = 'pedido_pagado' | 'compra_pendiente' | 'recordatorio_pago' | 'pago_rechazado'
+/** `compra_pendiente_2`: segundo «Tu compra quedó pendiente» a las 24 h (único por pedido en la base). */
+export type TipoCorreoPedido = 'pedido_pagado' | 'compra_pendiente' | 'recordatorio_pago' | 'pago_rechazado' | 'compra_pendiente_2'
 export type EstadoCorreoPedido = 'enviado' | 'omitido' | 'error'
 
 type Cliente = { from: (tabla: string) => any }

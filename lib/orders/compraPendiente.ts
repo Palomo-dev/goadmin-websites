@@ -16,8 +16,13 @@
 
 import { esComerAqui } from '@/lib/orders/estados-pedido'
 
-/** Dos horas después de cancelado o expirado. */
+/** Dos horas después de cancelado o expirado (la espera por defecto de la tienda). */
 export const ESPERA_COMPRA_PENDIENTE_MS = 2 * 60 * 60 * 1000
+/**
+ * La espera más corta que una tienda puede elegir (1 h, Figma 3336:98648). La cola mira desde aquí;
+ * la base (`fn_recordatorio_listo`) decide con la espera y el horario de cada tienda.
+ */
+export const ESPERA_MINIMA_COMPRA_PENDIENTE_MS = 60 * 60 * 1000
 /** Tope hacia atrás. Lo anterior a esto no se selecciona ni se marca. */
 export const VENTANA_COMPRA_PENDIENTE_MS = 24 * 60 * 60 * 1000
 /** Un correo por comprador y tienda en este lapso, aunque haya varios pedidos. */

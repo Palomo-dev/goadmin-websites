@@ -88,6 +88,8 @@ export const COPIAS = [
   // Correos al comprador (Figma 3316:304603): plantilla única de los avisos del pedido, la misma en
   // los correos que manda el ERP (estados, Logística) y los que manda la tienda (recibido, pago).
   ['lib/email/plantillaComprador.ts', 'src/lib/correo/plantillaComprador.ts'],
+  // Recordatorios al comprador (Figma 3336:98648): pedido vencido y carrito sin terminar, ajustes y WhatsApp.
+  ['lib/email/recordatoriosComprador.ts', 'src/lib/correo/recordatoriosComprador.ts'],
 ]
 
 /**

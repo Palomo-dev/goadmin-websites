@@ -134,6 +134,7 @@
     "verify:contraentrega": "node --experimental-strip-types --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/verify-contraentrega.mjs",
     "verify:cuenta-cliente": "node --disable-warning=ExperimentalWarning scripts/verify-cuenta-cliente.mjs",
     "verify:correo-comprador": "node --experimental-strip-types --import ./scripts/resolver-ts.mjs --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/verify-correo-comprador.mjs",
+    "verify:recordatorio-compra": "node --experimental-strip-types --import ./scripts/resolver-ts.mjs --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/verify-recordatorio-compra.mjs",
     "verify:pago-rechazado": "node --experimental-strip-types --import ./scripts/resolver-ts.mjs --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/verify-pago-rechazado.mjs",
     "verify:resenas": "node --experimental-strip-types --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/verify-resenas.mjs",
     "verify:volver": "node --experimental-strip-types --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/verify-volver.mjs",

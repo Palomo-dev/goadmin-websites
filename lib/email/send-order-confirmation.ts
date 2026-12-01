@@ -16,8 +16,8 @@
 
 import { sobreCorreoPedido, type MarcaCorreoPedido, type SobreCorreoPedido } from '@/lib/email/marcaCorreoPedido'
 import { correoRespaldoTiendas, remitenteTienda } from '@/lib/email/remitenteRespaldo'
+import { correoCompraPendiente } from '@/lib/email/recordatoriosComprador'
 import {
-  textosCorreoCompraPendiente,
   textosCorreoRecibido,
   textosCorreoRecordatorioPago,
   type FaltaAnticipo,
@@ -59,8 +59,9 @@ export interface OrderEmailData {
    */
   paymentStatus?: 'pending' | 'paid'
   /**
-   * Compra que no se pagó (cancelada o expirada). Mismo sobre que el pago
-   * confirmado; el botón dice «Retomar mi compra» y abre el enlace de retoma.
+   * Compra que no se pagó (cancelada o expirada). El cron ya no pasa por aquí: usa
+   * `lib/orders/correoCompraPendiente.ts` con precios de hoy, promoción real y baja. Este camino arma
+   * el MISMO correo (`correoCompraPendiente`, versión sin promoción) con los datos del pedido.
    */
   compraPendiente?: boolean
   /**
@@ -231,17 +232,19 @@ export function armarCorreoConfirmacion(data: OrderEmailData, sobre: SobreCorreo
 
   // Compra pendiente (la compra no se pagó y se canceló o venció).
   if (data.compraPendiente) {
-    const t = textosCorreoCompraPendiente({ orderNumber: data.orderNumber, nombreTienda })
-    return renderizarCorreoComprador({
-      ...base,
-      asunto: t.asunto,
-      preencabezado: 'Tus productos siguen disponibles.',
-      icono: 'reloj',
-      titulo: t.titulo,
-      mensaje: textoPlano(t.mensajeHtml),
-      bloques: [productos],
-      boton: url ? { texto: t.boton, url } : null,
-    })
+    return renderizarCorreoComprador(correoCompraPendiente({
+      marca,
+      nombreCliente: data.customerName || null,
+      numero: data.orderNumber,
+      lineas: data.items.map((i) => ({ nombre: i.name, cantidad: i.quantity, unitario: i.unitPrice, foto: i.imageUrl ?? null })),
+      promocion: null,
+      zona: 'America/Bogota',
+      ahora: new Date(),
+      urlRetomar: url ?? '',
+      urlBaja: null,
+      segundo: false,
+      conSegundo: false,
+    }))
   }
 
   // «Tu pago no se aprobó»: el botón lleva al MISMO pedido para pagar con el mismo medio u otro.
