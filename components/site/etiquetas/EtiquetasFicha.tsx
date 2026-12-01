@@ -22,7 +22,7 @@ import { BadgeCheck, ChevronDown, Layers, ShieldCheck, Star, TrendingUp, Truck, 
 import { useCurrency } from '@/components/site/CurrencyProvider'
 import { useEstiloTarjeta, useEstiloTarjetaSitio } from '@/components/site/TarjetaProductoContext'
 import { useVolumenFicha } from '@/components/site/volumen/EscalonesTiendaContext'
-import { usePromoProducto, useZonaPromos } from '@/components/site/etiquetas/PromosEtiquetaContext'
+import { usePrimeraPromo, usePromoProducto, useZonaPromos } from '@/components/site/etiquetas/PromosEtiquetaContext'
 import { resumenTarjeta, type ProductoEscalones } from '@/lib/promociones/escalonesTienda'
 import { explicarPromo, fechaFinPromo, textoEtiquetaPromo, type PromoEtiquetaTienda } from '@/lib/promociones/etiquetasPromocion'
 import { pedirCantidad } from '@/lib/products/pedirCantidad'
@@ -84,6 +84,8 @@ function useEtiquetas(donde: 'foto' | 'titulo'): { lista: EtiquetaFichaPintada[]
   const estiloSitio = useEstiloTarjetaSitio()
   const { formatPrice } = useCurrency()
   const promo = usePromoProducto(ctx?.producto ?? null)
+  // Lienzo del editor: la muestra de «Promociones» es la etiqueta de una promoción real de la tienda.
+  const primeraPromo = usePrimeraPromo()
   const volumen = useVolumenFicha()
   const lista = useMemo(() => {
     if (!ctx || !etiquetasEn(ctx.opciones.ubicacion, donde) || (donde === 'foto' && ctx.sinFoto)) return []
@@ -92,8 +94,9 @@ function useEtiquetas(donde: 'foto' | 'titulo'): { lista: EtiquetaFichaPintada[]
       ...ctx.datos,
       promoTexto: promo ? textoEtiquetaPromo(promo, formatPrice) : null,
       volumenTexto: r ? `Desde ${r.desde}: −${r.ahorroPct} %` : null,
+      promoMuestraTexto: ctx.muestras === true && primeraPromo ? textoEtiquetaPromo(primeraPromo, formatPrice) : null,
     }, ctx.primaryColor, donde, ctx.muestras === true)
-  }, [ctx, estilo, estiloSitio, promo, volumen, formatPrice, donde])
+  }, [ctx, estilo, estiloSitio, promo, primeraPromo, volumen, formatPrice, donde])
   return { lista, promo, ctx }
 }
 

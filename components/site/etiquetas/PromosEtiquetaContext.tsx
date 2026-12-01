@@ -74,6 +74,15 @@ export function usePromoProducto(producto: Partial<ProductoEscalones> | null | u
   }, [promos, id, padre, categoria, marca])
 }
 
+/**
+ * La primera promoción con etiqueta de la tienda (la que gana al competir), sin mirar el producto.
+ * Solo para la muestra del lienzo del editor: «3 X 2» si la tienda tiene un 3x2, nunca un «2 X 1»
+ * inventado. Sin promociones, null.
+ */
+export function usePrimeraPromo(): PromoEtiquetaTienda | null {
+  return useContext(PromosEtiquetaContext)?.promos[0] ?? null
+}
+
 /** Datos de producto de un listado: lo que no trae queda desconocido (`undefined`). */
 export function productoDeListado(product: Record<string, unknown> | null | undefined): Partial<ProductoEscalones> | null {
   if (!product || product.id == null || !Number.isFinite(Number(product.id))) return null

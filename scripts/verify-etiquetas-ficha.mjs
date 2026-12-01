@@ -216,6 +216,21 @@ caso('vista previa del editor: muestras de lo que el producto no cumple; la tien
   assert.match(readFileSync('components/sections/product-detail/FichaEnVivo.tsx', 'utf8'), /muestrasEtiquetas/)
 })
 
+caso('muestra de «Promociones» en el lienzo: la promoción real de la tienda, nunca un «2 X 1» inventado (2026-12-01)', () => {
+  const o = leerOpcionesEtiquetasFicha({ labels_show: true, labels_placement: 'foto' })
+  const conTresPorDos = etiquetasFicha(o, null, null, { ...base, promoMuestraTexto: '3 X 2' }, '#E8892B', 'foto', true)
+  assert.equal(conTresPorDos.find((e) => e.tipo === 'promotion').texto, '3 X 2')
+  assert.equal(conTresPorDos.find((e) => e.tipo === 'promotion').muestra, true)
+  const sinPromos = etiquetasFicha(o, null, null, base, '#E8892B', 'foto', true)
+  assert.equal(sinPromos.find((e) => e.tipo === 'promotion').texto, 'Promoción')
+  assert.ok(!sinPromos.some((e) => textoComparableEtiqueta(e.texto) === '2x1'))
+  // La tienda (sin muestras) no pinta la muestra aunque llegue el texto.
+  assert.ok(!etiquetasFicha(o, null, null, { ...base, promoMuestraTexto: '3 X 2' }, '#E8892B', 'foto').some((e) => e.tipo === 'promotion'))
+  // El texto del 3x2 sale de la misma regla que la tarjeta y la ficha.
+  const tresPorDos = prepararEtiquetasPromo([promo({ id: 'p32', buy_quantity: 3, get_quantity: 2, applies_to: 'all' })])
+  assert.equal(textoEtiquetaPromo(tresPorDos[0], fmt), '3 X 2')
+})
+
 caso('«Unidades vendidas»: la ficha recibe las ventas web de la tarjeta', () => {
   const pagina = readFileSync('app/productos/[id]/page.tsx', 'utf8')
   assert.match(pagina, /getWebSalesByProduct\(organization\.id\)/)

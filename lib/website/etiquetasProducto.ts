@@ -158,6 +158,11 @@ export interface DatosEtiquetasFicha extends DatosEtiquetaProducto {
   promoTexto?: string | null
   /** Resumen del precio por volumen («Desde 3: −10 %»), o null. */
   volumenTexto?: string | null
+  /**
+   * Solo en el lienzo: etiqueta de la primera promoción real de la tienda («3 X 2»), para la
+   * muestra de «Promociones» cuando el producto no tiene ninguna. Sin ella, «Promoción».
+   */
+  promoMuestraTexto?: string | null
 }
 
 /**
@@ -166,7 +171,8 @@ export interface DatosEtiquetasFicha extends DatosEtiquetaProducto {
  */
 export const MUESTRAS_ETIQUETAS_FICHA = {
   discount: 20,
-  promotion: '2 X 1',
+  /** Sin promociones en la tienda; con alguna, su etiqueta real (`promoMuestraTexto`). */
+  promotion: 'Promoción',
   volume: 'Desde 3: −10 %',
   sales_count: 128,
   custom: 'Originales',
@@ -301,9 +307,12 @@ export function etiquetasFicha(
         if (promoReal) {
           texto = promoReal
           accion = 'promocion'
-        } else if (muestras && !propias.some((e) => textoComparableEtiqueta(e.label) === textoComparableEtiqueta(MUESTRAS_ETIQUETAS_FICHA.promotion))) {
-          texto = MUESTRAS_ETIQUETAS_FICHA.promotion
-          muestra = true
+        } else if (muestras) {
+          const textoMuestra = d.promoMuestraTexto?.trim() || MUESTRAS_ETIQUETAS_FICHA.promotion
+          if (!propias.some((e) => textoComparableEtiqueta(e.label) === textoComparableEtiqueta(textoMuestra))) {
+            texto = textoMuestra
+            muestra = true
+          }
         }
         break
       case 'volume': {

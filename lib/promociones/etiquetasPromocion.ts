@@ -25,6 +25,7 @@
 import { calculatePromotions, filterActivePromotions, type PromotionRow, type ResolvedPromoItem } from '../promotions'
 import { promoAlcanzaProducto, type ProductoEscalones, type ReglaEscalonesTienda } from './escalonesTienda'
 import { promocionRequiereCliente, type ClientePromocion } from './precioVolumen'
+import { llevaPaga, textoEtiquetaPromocion } from '../website/v2/seccionesFicha'
 
 /** Tipos de promoción con etiqueta propia en la tienda. */
 export const TIPOS_PROMO_ETIQUETA = ['buy_x_get_y', 'percentage', 'fixed_amount', 'bundle'] as const
@@ -173,11 +174,8 @@ export function promoParaProducto(promos: readonly PromoEtiquetaTienda[] | null 
 
 // ── Texto ────────────────────────────────────────────────────────────────────────────────────────
 
-/** «Lleva X, paga Y» con la misma regla del cobro (`unidadesGratisCompraLleva`). */
-export function llevaPaga(compra: number, lleva: number): { lleva: number; paga: number } {
-  // Y < X: «XxY» (llevas X, pagas Y). Y ≥ X: Y gratis además de las X que se pagan.
-  return lleva < compra ? { lleva: compra, paga: lleva } : { lleva: compra + lleva, paga: compra }
-}
+/** «Lleva X, paga Y» con la misma regla del cobro: vive en el contrato (`seccionesFicha.ts`). */
+export { llevaPaga }
 
 function pct(v: number): string {
   const r = Math.round(v * 100) / 100
@@ -186,21 +184,12 @@ function pct(v: number): string {
 
 export type Formatear = (n: number) => string
 
-/** Texto de la etiqueta: «2 X 1», «−20 %», «Desde 3: −10 %», «−$ 5.000», «Combo». */
+/**
+ * Texto de la etiqueta: «2 X 1», «−20 %», «Desde 3: −10 %», «−$ 5.000», «Combo». La regla vive en
+ * el contrato (`textoEtiquetaPromocion`, copia del ERP): el editor la usa para su muestra.
+ */
 export function textoEtiquetaPromo(p: PromoEtiquetaTienda, formatear: Formatear): string {
-  const desde = p.minCantidad != null && p.minCantidad > 1 ? `Desde ${p.minCantidad}: ` : ''
-  switch (p.tipo) {
-    case 'buy_x_get_y': {
-      const { lleva, paga } = llevaPaga(p.compra, p.lleva)
-      return `${lleva} X ${paga}`
-    }
-    case 'percentage':
-      return `${desde}−${pct(p.valor)} %`
-    case 'fixed_amount':
-      return `${desde}−${formatear(p.valor)}`
-    case 'bundle':
-      return p.precioCombo > 0 ? 'Combo' : `Combo −${pct(p.valor)} %`
-  }
+  return textoEtiquetaPromocion(p, formatear) ?? ''
 }
 
 export interface LineaEjemplo {

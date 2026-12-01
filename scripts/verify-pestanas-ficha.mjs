@@ -423,6 +423,48 @@ igual(anclas.destinoSaltoAncla({ topDestino: 900, scrollY: 0, alturaEncabezado: 
   check(renderer.includes("const presentacion: EstiloDescripcion = opcionesDescripcion?.estiloEnPestanas ?? 'pestanas'"), 'el estilo de la descripción decide la presentación (sin clave, pestañas)')
   check(renderer.includes("const itemTabla = presentacion === 'tabla' ? planPestanas?.items.find((i) => i.target === 'product_specs') ?? null : null") && renderer.includes('.filter((i) => i !== itemTabla)'), '«Ficha en tabla»: la pestaña de especificaciones pasa a la tabla (no se repite)')
   check(renderer.includes("i.target === 'product_shipping' && !i.parte"), 'una pestaña pintada por la descripción no saca el bloque de envío de su sitio')
+
+  // 5e. Un bloque de cada cosa (queja del dueño, org 338, 2026-12-01): dos «Descripción de
+  // Producto» en la ficha. Con pestañas, la segunda quedaba suelta con Descripción, Especificaciones
+  // y Envío (sus partes de fábrica); sin pestañas, todo salía dos veces; y el ojo de cualquiera de
+  // las dos quitaba siempre la suelta.
+  const org338 = [
+    sec('gal', 'product_gallery'), sec('info', 'product_info'), sec('acc', 'product_actions'),
+    sec('env', 'product_shipping'), sec('ben', 'product_benefits', { items: [{ title: 'Envío rápido' }] }),
+    sec('nav', 'product_anchor_nav'),
+    sec('d1', 'product_description', { parts: ['descripcion', 'preguntas'], description_style: 'tabla' }),
+    sec('d2', 'product_description', { description_style: 'ver_mas' }),
+    sec('spe', 'product_specs', { title: 'Características' }), sec('res', 'product_reviews'), sec('rel', 'related_products'),
+  ]
+  igual([...sf.bloquesFichaRepetidos(org338)], ['d2'], 'dos descripciones: la segunda es la repetida')
+  igual([...sf.bloquesFichaRepetidos(org338.map((x) => (x.id === 'd1' ? { ...x, is_visible: false } : x)))], [], 'ocultar la primera: la segunda deja de ser repetida (su ojo sí cuenta)')
+  igual([...sf.bloquesFichaRepetidos(org338.map((x) => (x.id === 'd2' ? { ...x, is_visible: false } : x)))], [], 'ocultar la segunda: ninguna repetida')
+  igual([...sf.bloquesFichaRepetidos([sec('a', 'product_benefits'), sec('b', 'product_benefits')])], [], 'Beneficios no es de una sola vez (no se toca)')
+  const sinRepetidas = org338.filter((x) => !sf.bloquesFichaRepetidos(org338).has(x.id))
+  const plan338 = ficha.planPestanasFicha(sinRepetidas)
+  igual(plan338.items.find((i) => i.target === 'product_description').seccion.id, 'd1', 'con pestañas: la descripción de las pestañas es la primera')
+  const enPanel338 = new Set(plan338.items.filter((i) => i.target !== 'product_shipping' || i.parte).map((i) => i.seccion.id))
+  igual(sinRepetidas.filter((x) => x.section_type === 'product_description' && !enPanel338.has(x.id)).length, 0, 'con pestañas: ninguna descripción suelta')
+  const planSinD1 = ficha.planPestanasFicha(org338.filter((x) => x.id !== 'd1'))
+  igual(planSinD1.items.find((i) => i.target === 'product_description').seccion.id, 'd2', 'ocultar la primera: la segunda pasa a las pestañas con su estilo')
+
+  // Partes con bloque propio: la descripción suelta no las repite.
+  igual(sf.partesConBloquePropio(org338), ['especificaciones', 'envio'], 'Especificaciones y Envío ya tienen bloque: la descripción no los repite')
+  igual(sf.partesConBloquePropio(org338.filter((x) => x.section_type !== 'product_shipping')), ['especificaciones'], 'sin bloque de envío, la parte Envío vuelve a la descripción')
+  igual(sf.partesConBloquePropio([...org338, sec('faq', 'product_faq')]), ['especificaciones', 'envio', 'preguntas'], 'con bloque de preguntas, la parte Preguntas la pinta él')
+  igual(sf.partesConBloquePropio(org338.map((x) => (x.section_type === 'product_specs' ? { ...x, is_visible: false } : x))), ['envio'], 'un bloque oculto no cuenta')
+  const sinEnvio = sf.descripcionSinPartesConBloque(sf.leerOpcionesDescripcion({ description_style: 'acordeon', open_first: 'envio' }), ['envio'])
+  igual([sinEnvio.partes, sinEnvio.abierta], [['descripcion', 'especificaciones'], 'descripcion'], 'sin la parte Envío, la abierta pasa a la primera que queda')
+  {
+    const suelta = html(descA.ProductDescription, { content: { description_style: 'ver_mas' }, data: datos({ partesConBloque: ['especificaciones', 'envio'] }) })
+    check(suelta.includes('Párrafo 1') && !suelta.includes('Tiempo de entrega') && !suelta.includes('110 V'), 'descripción suelta con bloques de especificaciones y envío: solo el texto, nada repetido')
+    const sola = html(descA.ProductDescription, { content: { description_style: 'ver_mas', parts: ['envio'] }, data: datos({ partesConBloque: ['envio'] }) })
+    igual(sola, '', 'si todas sus partes las pinta otro bloque, la descripción no deja un bloque vacío')
+    const todasPartes = html(descA.ProductDescription, { content: { description_style: 'ver_mas', parts: todas }, data: datos() })
+    check(todasPartes.includes('Tiempo de entrega') && todasPartes.includes('110 V'), 'sin bloques propios en la ficha, las partes siguen saliendo (no se quita la opción)')
+  }
+  check(renderer.includes('const repetidos = bloquesFichaRepetidos(secciones)') && renderer.includes('!repetidos.has(s.id)'), 'la tienda no pinta los bloques repetidos')
+  check(renderer.includes('sectionData.partesConBloque = partesConBloquePropio(visibles)'), 'la tienda le dice a la descripción qué partes pinta su bloque')
 }
 
 if (fallos.length > 0) {

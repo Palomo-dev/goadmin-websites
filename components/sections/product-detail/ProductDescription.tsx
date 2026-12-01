@@ -11,6 +11,7 @@ import {
   ETIQUETAS_FILA_FICHA,
   PX_TEXTO,
   leerFilasPropias,
+  descripcionSinPartesConBloque,
   leerOpcionesDescripcion,
   type EstiloDescripcion,
   type FilaFicha,
@@ -47,6 +48,11 @@ interface ProductDescriptionProps {
     tituloFicha?: string
     /** La pestaña es una parte de la descripción (la página no tiene el bloque de esa pestaña). */
     parteFicha?: 'especificaciones' | 'envio'
+    /**
+     * Partes que ya pinta su propio bloque visible en la ficha (`partesConBloquePropio`): suelta, la
+     * descripción no las repite.
+     */
+    partesConBloque?: ParteDescripcion[] | null
   }
 }
 
@@ -74,7 +80,9 @@ export function ProductDescription({ content, primaryColor = '#3B82F6', data }: 
     // Fuera de las pestañas de la ficha: lo de siempre.
   }
   if (opciones.conOpciones && product) {
-    return <DescripcionConOpciones o={opciones} product={product} categoria={data?.categoriaFicha?.name ?? null} faq={data?.faqFicha ?? null} primaryColor={primaryColor} envio={data?.filasEnvio ?? null} />
+    const o = descripcionSinPartesConBloque(opciones, data?.partesConBloque ?? [])
+    if (o.partes.length === 0) return null
+    return <DescripcionConOpciones o={o} product={product} categoria={data?.categoriaFicha?.name ?? null} faq={data?.faqFicha ?? null} primaryColor={primaryColor} envio={data?.filasEnvio ?? null} />
   } else {
     // Sin opciones nuevas: lo de siempre.
   }

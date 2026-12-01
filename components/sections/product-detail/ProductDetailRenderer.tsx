@@ -34,6 +34,11 @@
  *    Qué partes salen y en qué orden: las pestañas guardadas en «Pestañas de la ficha» (una sola
  *    fuente; «Partes que se muestran» del editor las cambia).
  *
+ * Un bloque de cada cosa (2026-12-01, `bloquesFichaRepetidos` del contrato): de Descripción,
+ * Especificaciones, Envío y devoluciones, Reseñas y Preguntas se pinta solo el primero visible, con o
+ * sin pestañas; y la descripción suelta no repite una parte que ya pinta su bloque propio
+ * (`partesConBloquePropio`). Así nada sale dos veces.
+ *
  * Los bloques de ficha sin `settings` (estilo por sección) se pintan directo, sin
  * SectionWrapper: el wrapper agrega `<section>` con relleno de sección y un bloque vacío
  * (p. ej. beneficios en un restaurante) dejaba hueco. Con `settings` pasan por SectionRenderer
@@ -74,8 +79,10 @@ import { ProveedorEtiquetasFicha } from '@/components/site/etiquetas/EtiquetasFi
 import {
   CLAVES_DESCRIPCION,
   PESTANA_DE_PARTE,
+  bloquesFichaRepetidos,
   leerOpcionesDescripcion,
   leerOpcionesEtiquetasFicha,
+  partesConBloquePropio,
   type EstiloDescripcion,
 } from '@/lib/website/v2/seccionesFicha'
 import { isOutOfStock } from '@/lib/stock'
@@ -230,7 +237,11 @@ export function ProductDetailRenderer({
   const secciones = hasSections && templatePage
     ? templatePage.website_page_sections
     : buildDefaultProductDetailSections(pageSettings)
-  const crudas = secciones.filter((s) => s.is_visible !== false)
+  // Un bloque de cada cosa (`bloquesFichaRepetidos`): una segunda «Descripción de Producto» (o
+  // Especificaciones, Envío, Reseñas, Preguntas) visible no se pinta: con pestañas quedaba suelta
+  // y sin ellas salía todo dos veces. El primero visible manda; ocultarlo pasa el turno al otro.
+  const repetidos = bloquesFichaRepetidos(secciones)
+  const crudas = secciones.filter((s) => s.is_visible !== false && !repetidos.has(s.id))
   // Pestañas de la ficha: qué bloques pasan a los paneles (null = sin bloque de pestañas).
   const planPestanas = planPestanasFicha(crudas)
   // (Una pestaña que pinta la descripción con una parte suya no saca ningún bloque de su sitio.)
@@ -240,6 +251,9 @@ export function ProductDetailRenderer({
   // «Envío y devoluciones» en su pestaña, los dos: arriba solo queda la línea corta.
   const visibles = envioEnPestana ? crudas : sinEnvioRepetidoDeFabrica(crudas, { restaurante: Boolean(restaurante) })
   const conMarcador = visibles.some((s) => s.section_type === TIPO_URGENCIA_FICHA)
+  // Partes de la descripción que ya pinta su propio bloque visible (Especificaciones, Envío y
+  // devoluciones, Preguntas): la descripción suelta no las repite. Es la regla de las pestañas.
+  sectionData.partesConBloque = partesConBloquePropio(visibles)
 
   // Columnas, columna fija, ancho de galería y migas: `page_settings` (legacy) como siempre; sin
   // él (V2), el `page_layout` de la galería; sin `page_layout`, los defaults de hoy.
