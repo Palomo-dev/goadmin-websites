@@ -41,7 +41,8 @@ import {
   type TonoInsignia,
   type VistaPedido,
 } from '@/lib/orders/consultaPedido'
-import { abrirBoldDesdeUrl } from '@/lib/payments/boldCheckoutCliente'
+import { abrirBoldDesdeUrl, reabrirVentanaBold } from '@/lib/payments/boldCheckoutCliente'
+import { referenciaAnticipo } from '@/lib/contraentrega/referenciaAnticipo'
 import { codigoConector } from '@/lib/contraentrega/textosContraentrega'
 import { SiluetaPedido } from '@/components/site/rastreo/SiluetaPedido'
 import { ColumnaInfoFija } from '@/components/sections/product-detail/ColumnaInfoFija'
@@ -453,6 +454,10 @@ export function OrderTracker({ orderIdentifier, primaryColor, token: tokenDelEnl
 
   const pagar = useCallback(async (gateway: string) => {
     if (!data) return
+    // Bold en ventana encima de la tienda que el comprador cerró sin pagar: la MISMA ventana, sin
+    // pedir otro enlace (la referencia es la que cobra Bold: el número del pedido o `ANT-<id>`).
+    const referenciaBold = data.order.anticipo?.estado === 'pending' ? referenciaAnticipo(String(data.order.id)) : data.order.orderNumber
+    if (CODIGOS_BOLD.has(gateway) && reabrirVentanaBold(referenciaBold)) return
     setPagando(gateway)
     setErrorPago(null)
     try {

@@ -313,6 +313,21 @@ const PROHIBIDAS = [
  *   fila de pasarela sin conexión activa no sale como nativa. Misma forma y orden; no toca el cobro,
  *   init, webhooks ni el diseño del checkout.
  * Vence el 2026-12-13. Comprobado por scripts/verify-metodos-visibles.mjs y verify-uso-pasarela.mjs.
+ *
+ * 2026-11-30 — Bold en ventana encima de la tienda (Figma «16 Sitio web» 3345:100916, punto 1
+ * aprobado por el dueño). Lo nuevo vive FUERA de las rutas del dinero (lib/payments/boldVentana.ts,
+ * puro; boldVentanaServidor.ts; boldCheckoutCliente.ts; app/checkout/resultado/layout.tsx). En
+ * ellas, solo:
+ * - app/api/checkout/init/route.ts: con Bold, después de armar la URL de /checkout/bold, le agrega
+ *   `renderMode=embedded` si el interruptor «Cobrar dentro de la tienda» del ERP (settings de la fila
+ *   bold_link de la organización del pedido) no está en false; su `else`: la URL de siempre. No toca
+ *   el monto, la referencia, la firma de integridad, las llaves, el pedido ni la respuesta.
+ * - components/site/CheckoutWizard.tsx: recuerda el pedido cuya ventana de Bold abrió (pago completo y
+ *   anticipo). Si el comprador la cierra sin pagar y toca «Pagar» otra vez con los mismos datos (menos
+ *   de 25 min), reabre la MISMA ventana o cobra ESE pedido por /api/checkout/init (otra pasarela),
+ *   sin crear otro; si algo cambió o eligió efectivo/transferencia, el pedido nuevo de siempre (`else`).
+ *   No toca el payload de /api/orders ni la creación del pedido.
+ * Vence el 2026-12-14. Comprobado por scripts/verify-bold-ventana.mjs y verify-documento-pagador.mjs.
  */
 const PERMITIDAS_TEMPORALES = [
   { ruta: 'app/api/orders/route.ts', hasta: '2026-12-07', motivo: 'Logística Fase 1: envío decidido en el servidor' },
@@ -354,6 +369,8 @@ const PERMITIDAS_TEMPORALES = [
   { ruta: 'lib/checkout/metodosPagoSitio.ts', hasta: '2026-12-10', motivo: 'Uso de la pasarela en la tienda: lee website_usage (sin la columna, la lectura de antes)' },
   { ruta: 'lib/checkout/metodosPagoSitio.ts', hasta: '2026-12-13', motivo: 'Pasarela apagada en el ERP no se lista en la tienda (solo visibilidad; cobro intacto)' },
   { ruta: 'app/api/orders/[id]/tracking/route.ts', hasta: '2026-12-10', motivo: 'Uso de la pasarela: «Pagar con otro medio» sin las «solo anticipo» (o sin las «solo pago completo» si falta el anticipo)' },
+  { ruta: 'app/api/checkout/init/route.ts', hasta: '2026-12-14', motivo: 'Bold en ventana encima de la tienda: renderMode=embedded según el interruptor del ERP (sin tocar firma ni monto)' },
+  { ruta: 'components/site/CheckoutWizard.tsx', hasta: '2026-12-14', motivo: 'Bold en ventana: cerrar sin pagar y «Pagar» otra vez cobra el MISMO pedido' },
 ]
 
 /** Día calendario de hoy en Bogotá (YYYY-MM-DD), sin pasar por UTC. */

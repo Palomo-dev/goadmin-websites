@@ -39,7 +39,8 @@ import { subtotalParaEnvioGratis } from '@/lib/shipping/envioGratisDescontado'
 import { DescuentosPorPromocion, PromoDeLinea } from './checkout/PromocionesResumen'
 import { sedeDePedidoWeb } from '@/lib/orders/pedidoWeb'
 import { trackMetaPurchase } from '@/components/site/MetaPixelEvents'
-import { abrirBoldDesdeUrl, cargarLibreriaBold } from '@/lib/payments/boldCheckoutCliente'
+import { abrirBoldDesdeUrl, cargarLibreriaBold, reabrirVentanaBold } from '@/lib/payments/boldCheckoutCliente'
+import { accionAlPagarOtraVez, pedidoEnVentana, type AccionPagarOtraVez, type PedidoEnVentana } from '@/lib/payments/boldVentana'
 import { aplicarPreciosNuevos, esCuponNoValido, mensajeErrorPedido, mensajePreciosCambiados, preciosCambiados } from '@/lib/checkout/respuesta-pedido'
 import { DetalleContraentrega, MotivoContraentrega, ResumenPagoContraentrega, lineaOpcionContraentrega, textoBotonAnticipo, useContraentrega } from '@/components/site/contraentrega/OpcionContraentrega'
 import { textoMedios, textoMotivo } from '@/lib/contraentrega/textosContraentrega'
@@ -366,6 +367,9 @@ export function CheckoutWizard({ organizationId, primaryColor, paymentMethods: t
   const [reintento, setReintento] = useState<{ orderNumber: string; gateway: string; total: number; trackingToken: string | null } | null>(null)
   const [reintentando, setReintentando] = useState<string | null>(null)
   const [errorReintento, setErrorReintento] = useState<string | null>(null)
+  // Bold en ventana encima de la tienda: el pedido cuya ventana se abrió. Si el comprador la cierra
+  // sin pagar y vuelve a tocar «Pagar» sin cambiar nada, se cobra ESE pedido (lib/payments/boldVentana.ts).
+  const pedidoVentanaRef = useRef<PedidoEnVentana | null>(null)
 
   // Lo que llega de fuera (navegador, sesión, chat) a firstName/lastName se pinta en el campo único.
   useEffect(() => {
@@ -1125,6 +1129,17 @@ export function CheckoutWizard({ organizationId, primaryColor, paymentMethods: t
         orderPayload.promotionIds = appliedPromotions.map(p => p.id)
       }
 
+      // Bold en ventana: el comprador la cerró sin pagar y vuelve a tocar «Pagar». Con los mismos datos
+      // se cobra el MISMO pedido (la misma ventana, u otra pasarela por /api/checkout/init); si algo
+      // cambió, venció o eligió efectivo/transferencia, el pedido nuevo de siempre.
+      const accionVentana = accionAlPagarOtraVez(pedidoVentanaRef.current, orderPayload, availableMethods.find((m) => m.code === paymentMethod)?.type === 'gateway', Date.now())
+      if (accionVentana.tipo !== 'nuevo' && pedidoVentanaRef.current) {
+        await cobrarPedidoEnVentana(accionVentana, pedidoVentanaRef.current)
+        return
+      } else {
+        pedidoVentanaRef.current = null
+      }
+
       const orderRes = await fetch('/api/orders', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -1205,6 +1220,10 @@ export function CheckoutWizard({ organizationId, primaryColor, paymentMethods: t
         localStorage.removeItem(getCartKey(organizationSubdomain || '', branchId))
         window.dispatchEvent(new CustomEvent('cart-updated'))
         if (initAnticipo.ok && datosAnticipo.checkoutUrl) {
+          // Bold en ventana: se recuerda el pedido por si el comprador la cierra sin pagar (redirección: null).
+          pedidoVentanaRef.current = BOLD_CODES.has(orderData.anticipo.pasarela)
+            ? pedidoEnVentana({ url: datosAnticipo.checkoutUrl, payload: orderPayload, orderNumber: createdOrderNumber, orderId: orderData.orderId, trackingToken: orderData.trackingToken, anticipo: true, ahora: Date.now() })
+            : null
           if (BOLD_CODES.has(orderData.anticipo.pasarela) && (await abrirBoldDesdeUrl(datosAnticipo.checkoutUrl, datosAnticipo.boldCustomerData))) return
           window.location.href = datosAnticipo.checkoutUrl
           return
@@ -1258,7 +1277,11 @@ export function CheckoutWizard({ organizationId, primaryColor, paymentMethods: t
           if (orderType === 'dine_in') limpiarMesa(organizationSubdomain || '')
 
           // Bold: abrir su pago directo, sin la página intermedia /checkout/bold (2026-11-21).
-          // Si no se puede (librería sin cargar, red), esa página queda de respaldo.
+          // Si no se puede (librería sin cargar, red), esa página queda de respaldo. En ventana encima
+          // de la tienda se recuerda el pedido por si el comprador la cierra sin pagar.
+          pedidoVentanaRef.current = BOLD_CODES.has(paymentMethod)
+            ? pedidoEnVentana({ url: initData.checkoutUrl, payload: orderPayload, orderNumber: createdOrderNumber, orderId: orderData.orderId, trackingToken: orderData.trackingToken, anticipo: false, ahora: Date.now() })
+            : null
           if (BOLD_CODES.has(paymentMethod) && (await abrirBoldDesdeUrl(initData.checkoutUrl, initData.boldCustomerData))) return
 
           // Redirigir a la pasarela de pago
@@ -1307,6 +1330,51 @@ export function CheckoutWizard({ organizationId, primaryColor, paymentMethods: t
       setPaymentError('Error de conexión. Intenta de nuevo.')
     } finally {
       setSubmitting(false)
+    }
+  }
+
+  // Bold en ventana cerrada sin pagar: cobrar OTRA VEZ el mismo pedido (accionAlPagarOtraVez). Primero
+  // la MISMA ventana (sin enlace nuevo); si no está o se eligió otra pasarela, /api/checkout/init sobre
+  // ese pedido, como «Intentar de nuevo» del pago rechazado (el servidor valida y cambia el método).
+  const cobrarPedidoEnVentana = async (accion: Exclude<AccionPagarOtraVez, { tipo: 'nuevo' }>, previo: PedidoEnVentana) => {
+    if (accion.tipo === 'reabrir' && reabrirVentanaBold(accion.referencia)) return
+    const res = await fetch('/api/checkout/init', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...accion.cuerpo, returnUrl: `${window.location.origin}/checkout/resultado`, ...(previo.trackingToken ? { t: previo.trackingToken } : {}) }),
+    })
+    const datos = await res.json().catch(() => ({}))
+    if (res.ok && datos.checkoutUrl) {
+      const gateway = accion.cuerpo.gateway
+      // Mismo pedido y mismos datos: la huella y la hora del pedido no cambian; sí el método y la
+      // ventana. Otra pasarela que redirige: la página se va (null).
+      const siguiente = BOLD_CODES.has(gateway)
+        ? pedidoEnVentana({ url: datos.checkoutUrl, payload: {}, orderNumber: previo.orderNumber, anticipo: previo.anticipo, ahora: previo.creadoEn })
+        : null
+      pedidoVentanaRef.current = siguiente
+        ? { ...previo, metodo: paymentMethod, anticipoPasarela: previo.anticipo ? gateway : null, referencia: siguiente.referencia }
+        : null
+      if (!previo.anticipo) {
+        // La copia del pedido pendiente (pago rechazado), con la pasarela nueva.
+        guardarPedidoPendiente(window.localStorage, organizationSubdomain || '', {
+          orderNumber: previo.orderNumber,
+          trackingToken: previo.trackingToken,
+          gateway,
+          total: fmtPrice(total),
+          cartKey: getCartKey(organizationSubdomain || '', branchId),
+          carrito: cartItems,
+          guardadoEn: Date.now(),
+        })
+      } else {
+        // Anticipo: el pedido sigue en efectivo; la consulta del pedido muestra el anticipo.
+      }
+      if (BOLD_CODES.has(gateway) && (await abrirBoldDesdeUrl(datos.checkoutUrl, datos.boldCustomerData))) return
+      window.location.href = datos.checkoutUrl
+      return
+    } else {
+      // Pedido ya cerrado (vencido, cancelado, anticipo pagado): el siguiente «Pagar» arma uno nuevo.
+      if (res.status === 409) pedidoVentanaRef.current = null
+      setPaymentError(typeof datos?.error === 'string' ? datos.error : 'No pudimos abrir el pago. Intenta de nuevo.')
     }
   }
 

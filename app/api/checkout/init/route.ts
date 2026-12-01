@@ -16,6 +16,7 @@ import { registrarIntentoPago } from '@/lib/payments/intentosPago'
 import { intentoEnlaceCreado } from '@/lib/payments/intentosPagoReglas'
 import { customerDataBoldConDocumento, documentoParaPasarela, type DocumentoPagador } from '@/lib/payments/documentoPagador'
 import { documentoPagadorDelPedido } from '@/lib/payments/documentoPagadorServidor'
+import { urlBoldSegunTienda } from '@/lib/payments/boldVentanaServidor'
 
 export const dynamic = 'force-dynamic'
 
@@ -793,6 +794,16 @@ export async function POST(request: NextRequest) {
         { error: 'No se pudo generar la URL de pago. Verifica las credenciales de la pasarela.' },
         { status: 500 }
       )
+    }
+
+    // Bold en ventana encima de la tienda (`renderMode=embedded`, developers.bold.co › Integración
+    // manual › 7), salvo que el ERP apague «Cobrar dentro de la tienda» (lib/payments/
+    // boldVentanaServidor.ts; organización del pedido, ya validada contra el host). Solo agrega ese
+    // parámetro a la URL: no toca el monto, la referencia, la firma ni las llaves.
+    if (resolvedGateway === 'bold_link') {
+      checkoutUrl = await urlBoldSegunTienda(supabase, Number(order.organization_id), checkoutUrl)
+    } else {
+      // Otra pasarela: la URL de siempre.
     }
 
     // Bold: el documento NO va en la URL de /checkout/bold (es una URL de la tienda). Viaja aparte,
