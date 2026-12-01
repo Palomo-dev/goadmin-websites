@@ -150,15 +150,17 @@ function baseSimulada(filas, { error = null } = {}) {
     { organization_id: 10, payment_method_code: 'wompi', settings: { gateway: 'Wompi' } },
     { organization_id: 11, payment_method_code: 'wompi', settings: { cobrar_en_tienda: false } },
     { organization_id: 11, payment_method_code: 'bold_link', settings: {} },
-    { organization_id: 12, payment_method_code: 'bold_link', settings: { cobrar_en_tienda: false } },
+    { organization_id: 12, payment_method_code: 'bold_link', settings: { cobrar_en_tienda: true } },
+    { organization_id: 13, payment_method_code: 'wompi', settings: { cobrar_en_tienda: true } },
   ]
   const sb = baseSimulada(filas)
-  check(await cobrarEnTiendaPasarela(sb, 10, CODIGOS_METODO_WOMPI) === true, 'Wompi sin la clave: ventana')
+  check(await cobrarEnTiendaPasarela(sb, 10, CODIGOS_METODO_WOMPI) === false, 'Wompi sin la clave: redirige (apagado por defecto)')
   check(await cobrarEnTiendaPasarela(sb, 11, CODIGOS_METODO_WOMPI) === false, 'Wompi apagado: redirige')
-  check(await cobrarEnTiendaPasarela(sb, 12, CODIGOS_METODO_WOMPI) === true, 'el interruptor de Bold no apaga Wompi')
-  check(await cobrarEnTiendaPasarela(sb, 99, CODIGOS_METODO_WOMPI) === true, 'sin fila: ventana')
+  check(await cobrarEnTiendaPasarela(sb, 12, CODIGOS_METODO_WOMPI) === false, 'el interruptor de Bold no prende Wompi')
+  check(await cobrarEnTiendaPasarela(sb, 13, CODIGOS_METODO_WOMPI) === true, 'Wompi prendido: ventana')
+  check(await cobrarEnTiendaPasarela(sb, 99, CODIGOS_METODO_WOMPI) === false, 'sin fila: redirige')
   check(sb.consultas.every((q) => JSON.stringify(q.filtros.payment_method_code) === '["wompi","wompi_co"]'), 'lee solo las filas de Wompi')
-  check(await cobrarEnTiendaPasarela(baseSimulada([], { error: { message: 'x' } }), 1, CODIGOS_METODO_WOMPI) === true, 'error de lectura: ventana (si no abre, redirige)')
+  check(await cobrarEnTiendaPasarela(baseSimulada([], { error: { message: 'x' } }), 1, CODIGOS_METODO_WOMPI) === false, 'error de lectura: redirige')
 }
 
 // ── 6. Rutas ────────────────────────────────────────────────────────────────

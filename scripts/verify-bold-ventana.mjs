@@ -39,14 +39,14 @@ const check = (cond, msg) => {
 }
 
 // ── 1. Interruptor ──────────────────────────────────────────────────────────
-check(V.cobrarEnTiendaPrendido(undefined) === true, 'sin settings: prendido')
-check(V.cobrarEnTiendaPrendido(null) === true, 'settings null: prendido')
-check(V.cobrarEnTiendaPrendido({}) === true, 'sin la clave: prendido')
-check(V.cobrarEnTiendaPrendido({ gateway: 'Bold', usar_en_pos: true }) === true, 'fila real sin la clave: prendido')
+check(V.cobrarEnTiendaPrendido(undefined) === false, 'sin settings: apagado')
+check(V.cobrarEnTiendaPrendido(null) === false, 'settings null: apagado')
+check(V.cobrarEnTiendaPrendido({}) === false, 'sin la clave: apagado')
+check(V.cobrarEnTiendaPrendido({ gateway: 'Bold', usar_en_pos: true }) === false, 'fila real sin la clave: apagado')
 check(V.cobrarEnTiendaPrendido({ cobrar_en_tienda: true }) === true, 'true: prendido')
 check(V.cobrarEnTiendaPrendido({ cobrar_en_tienda: false }) === false, 'false: apagado')
-check(V.cobrarEnTiendaPrendido({ cobrar_en_tienda: 'false' }) === true, 'solo el booleano false apaga')
-check(V.cobrarEnTiendaPrendido([]) === true, 'un arreglo no apaga')
+check(V.cobrarEnTiendaPrendido({ cobrar_en_tienda: 'true' }) === false, 'solo el booleano true prende')
+check(V.cobrarEnTiendaPrendido([]) === false, 'un arreglo no prende')
 check(V.CLAVE_COBRAR_EN_TIENDA === 'cobrar_en_tienda', 'clave compartida con el ERP')
 
 // ── 2. URL ──────────────────────────────────────────────────────────────────
@@ -92,15 +92,17 @@ function baseSimulada(filas, { error = null, lanza = false } = {}) {
     { organization_id: 358, payment_method_code: 'bold_link', settings: { gateway: 'Bold' } },
     { organization_id: 333, payment_method_code: 'bold_link', settings: { cobrar_en_tienda: false } },
     { organization_id: 333, payment_method_code: 'cash', settings: {} },
+    { organization_id: 777, payment_method_code: 'bold_link', settings: { cobrar_en_tienda: true } },
   ]
   const sb = baseSimulada(filas)
-  check(await S.urlBoldSegunTienda(sb, 358, base) === conVentana, 'org sin la clave: ventana')
+  check(await S.urlBoldSegunTienda(sb, 358, base) === base, 'org sin la clave: redirección (apagado por defecto)')
   check(await S.urlBoldSegunTienda(sb, 333, base) === base, 'org con el interruptor apagado: redirección (URL de antes)')
-  check(await S.urlBoldSegunTienda(sb, 999, base) === conVentana, 'org sin fila: ventana (por defecto)')
+  check(await S.urlBoldSegunTienda(sb, 999, base) === base, 'org sin fila: redirección (por defecto)')
+  check(await S.urlBoldSegunTienda(sb, 777, base) === conVentana, 'org con el interruptor prendido: ventana')
   check(sb.consultas.every((c) => c.tabla === 'organization_payment_methods' && JSON.stringify(c.filtros.payment_method_code) === '["bold_link"]'), 'lee solo la fila bold_link')
-  check(sb.consultas.map((c) => c.filtros.organization_id).join(',') === '358,333,999', 'filtra por la organización que le pasan')
-  check(await S.urlBoldSegunTienda(baseSimulada([], { error: { message: 'x' } }), 1, base) === conVentana, 'error de lectura: ventana')
-  check(await S.urlBoldSegunTienda(baseSimulada([], { lanza: true }), 1, base) === conVentana, 'si la base lanza, no lanza')
+  check(sb.consultas.map((c) => c.filtros.organization_id).join(',') === '358,333,999,777', 'filtra por la organización que le pasan')
+  check(await S.urlBoldSegunTienda(baseSimulada([], { error: { message: 'x' } }), 1, base) === base, 'error de lectura: redirección')
+  check(await S.urlBoldSegunTienda(baseSimulada([], { lanza: true }), 1, base) === base, 'si la base lanza, no lanza (redirección)')
 }
 
 // ── 4. Navegador ────────────────────────────────────────────────────────────

@@ -3,9 +3,8 @@
  * dentro de la tienda» del ERP (Finanzas › Métodos de pago › «Tienda web»), guardado en
  * `organization_payment_methods.settings.cobrar_en_tienda` de la fila del método (sin migración).
  *
- * Prendido por defecto: sin fila, sin la clave o si la lectura falla, dentro de la tienda (si la
- * ventana no abre, el navegador redirige igual). Solo `false` en alguna de las filas del método lo
- * apaga (se cobra como antes, redirigiendo). La organización la pone quien llama (`/api/checkout/
+ * APAGADO por defecto (decisión del dueño, 2026-12-01): sin fila, sin la clave o si la lectura
+ * falla, se cobra como antes, redirigiendo. Solo `true` en las filas del método abre la ventana. La organización la pone quien llama (`/api/checkout/
  * init`: la del pedido, ya validada contra el host); nunca el cuerpo de la petición. Nunca lanza.
  */
 import { cobrarEnTiendaPrendido } from './boldVentana'
@@ -26,9 +25,10 @@ export async function cobrarEnTiendaPasarela(supabase: ClienteLectura, organizat
       .select('settings')
       .eq('organization_id', organizationId)
       .in('payment_method_code', [...codigos])
-    if (error || !Array.isArray(data) || data.length === 0) return true
+    // Sin fila o sin poder leer: como antes (redirige). La ventana solo con el interruptor prendido.
+    if (error || !Array.isArray(data) || data.length === 0) return false
     return data.every((fila: { settings?: unknown }) => cobrarEnTiendaPrendido(fila?.settings))
   } catch {
-    return true
+    return false
   }
 }

@@ -31,12 +31,16 @@ export const CLAVE_COBRAR_EN_TIENDA = 'cobrar_en_tienda'
  */
 export const VIGENCIA_PEDIDO_EN_VENTANA_MS = 25 * 60 * 1000
 
-/** «Cobrar dentro de la tienda» de la fila de Bold: prendido salvo `false` explícito. */
+/**
+ * «Cobrar dentro de la tienda» de la fila de la pasarela: APAGADO salvo `true` explícito.
+ * Decisión del dueño (2026-12-01): la ventana no sale sola en ninguna tienda; él la prende
+ * en Finanzas › Métodos de pago cuando la pruebe. Sin valor, el checkout redirige como antes.
+ */
 export function cobrarEnTiendaPrendido(settings: unknown): boolean {
   if (settings && typeof settings === 'object' && !Array.isArray(settings)) {
-    return (settings as Record<string, unknown>)[CLAVE_COBRAR_EN_TIENDA] !== false
+    return (settings as Record<string, unknown>)[CLAVE_COBRAR_EN_TIENDA] === true
   } else {
-    return true
+    return false
   }
 }
 
