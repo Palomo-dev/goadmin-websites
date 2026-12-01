@@ -12,6 +12,8 @@ import { getAuthCustomer } from '@/lib/get-auth-customer'
 import { esColumnaAusente, validarMetodoEnSede } from '@/lib/payments/metodosPorSucursal'
 import { esSede, leerCartaSede, resolverSedeCarta, type CartaSede } from '@/lib/products/carta-sede'
 import { construirFilasPedido, lineasCorreoPedido } from '@/lib/orders/lineas-pedido'
+import { lineasResueltasConFoto } from '@/lib/orders/fotosLinea'
+import { origenSitio } from '@/lib/orders/cargarOrigenSitio'
 import { calcularImpuestoPedido } from '@/lib/orders/impuestoPedido'
 import { leerTarifasProductos } from '@/lib/orders/leerTarifasProducto'
 import {
@@ -1057,16 +1059,20 @@ export async function POST(request: NextRequest) {
         const sbCorreo = supabase as any
         // `faltaPagoEnLinea`: Mercado Pago, Bold… (Wompi no llega aquí): el correo dice que falta el
         // pago en vez de «lo estamos revisando». Si la consulta falla, false: el texto de siempre.
-        const [marca, apiKey, faltaPagoEnLinea] = await Promise.all([
+        const [marca, apiKey, faltaPagoEnLinea, lineasCorreo] = await Promise.all([
           cargarMarcaPedido(sbCorreo, contextOrgId, resolvedBranchId ?? null).catch(() => null),
           claveResend(sbCorreo).catch(() => null),
           consultarMetodoPasarela(sbCorreo, contextOrgId, typeof paymentMethod === 'string' ? paymentMethod : null).catch(() => false),
+          // Con la foto de cada producto, como los demás correos del pedido; si falla, sin foto (como antes).
+          origenSitio(sbCorreo, contextOrgId)
+            .then((origenFotos) => lineasResueltasConFoto(sbCorreo, contextOrgId, origenFotos || origin, lineas))
+            .catch(() => lineasCorreoPedido(lineas)),
         ])
         sendOrderConfirmationEmail({
           orderNumber: webOrder.order_number,
           customerEmail: customer.email,
           customerName: `${customer.firstName} ${customer.lastName || ''}`.trim(),
-          items: lineasCorreoPedido(lineas),
+          items: lineasCorreo,
           subtotal: calculatedSubtotal,
           tax: taxTotal,
           shipping: resolvedShipping,

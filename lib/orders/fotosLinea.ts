@@ -145,3 +145,29 @@ export async function lineasConFoto(
     }
   })
 }
+
+/**
+ * Líneas ya resueltas del checkout (antes de releer el pedido) con su foto, para el correo
+ * «Recibimos tu pedido» que sale al crear el pedido (Mercado Pago, Bold, efectivo…). Antes ese
+ * correo armaba las líneas sin foto y salía el monograma («AA»); los demás correos del pedido
+ * ya usaban `lineasConFoto`. Mismo cálculo del total de línea que `lineasCorreoPedido`.
+ */
+export async function lineasResueltasConFoto(
+  sb: ClienteFotos,
+  organizationId: number,
+  origen: string,
+  lineas: readonly { productId?: unknown; nombre: string; cantidad: number; precioUnitario: number }[],
+): Promise<LineaCorreo[]> {
+  return lineasConFoto(
+    sb,
+    organizationId,
+    origen,
+    lineas.map((l) => ({
+      product_id: l.productId,
+      product_name: l.nombre,
+      quantity: l.cantidad,
+      unit_price: l.precioUnitario,
+      total: Math.round(l.precioUnitario * l.cantidad * 100) / 100,
+    })),
+  )
+}

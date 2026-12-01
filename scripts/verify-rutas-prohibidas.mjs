@@ -430,6 +430,7 @@ const PERMITIDAS_TEMPORALES = [
   { ruta: 'app/api/checkout/mercadopago/pago/route.ts', hasta: '2026-12-16', motivo: 'Efecty: el pedido queda apartado hasta el vencimiento del código; Efecty cancelado → plazo normal (no marca pagado)' },
   { ruta: 'app/api/webhooks/mercadopago/route.ts', hasta: '2026-12-16', motivo: 'Efecty pendiente: apartado hasta el vencimiento del código, después de aplicar el pago de siempre' },
   { ruta: 'app/api/orders/[id]/tracking/route.ts', hasta: '2026-12-16', motivo: 'Consulta del pedido: «apartado hasta» con el código Efecty (payment_hold_until)' },
+  { ruta: 'app/api/orders/route.ts', hasta: '2026-12-16', motivo: 'Correo «Recibimos tu pedido»: líneas con la foto del producto (lineasResueltasConFoto); solo el bloque del correo, sin tocar pedido, cobro ni stock' },
 ]
 
 /** Día calendario de hoy en Bogotá (YYYY-MM-DD), sin pasar por UTC. */
