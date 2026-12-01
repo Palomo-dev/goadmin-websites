@@ -23,7 +23,7 @@ import { normalizarEstiloBarraPago } from '@/components/site/checkout/barraPago'
 import { CLAVE_TIEMPOS_PEDIDOS, leerTiemposEntregaTienda } from '@/lib/shipping/tiempoEntrega'
 import { AccesoCuenta } from '@/components/site/cuenta/AccesoCuenta'
 import { opcionesCuenta, opcionesMoneda } from '@/lib/website/v2/cabeceraTienda'
-import { googleEnAcceso } from '@/lib/cuenta/reglasCuenta'
+import { enlacePoliticas, googleEnAcceso } from '@/lib/cuenta/reglasCuenta'
 import { CLAVE_FORMULARIO_CHECKOUT, leerFormularioCheckout } from '@/lib/website/formularioCheckout'
 
 export const dynamic = 'force-dynamic'
@@ -232,6 +232,7 @@ export default async function CheckoutPage() {
               sedeActualId={datosSede?.sedeActualId ?? (typeof branchId === 'number' ? branchId : null)}
               prefijoSede={datosSede?.prefijoSede ?? ctx.prefijoSede ?? ''}
               rutaSeguirPidiendo={ruta(isRestaurant ? '/menu' : '/productos')}
+              enlacePoliticas={enlacePoliticas(ctx.footerNav)}
             />
           </>
         )}

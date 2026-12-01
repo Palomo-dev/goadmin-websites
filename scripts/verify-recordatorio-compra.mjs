@@ -113,6 +113,42 @@ check(baja.includes('export async function GET') && baja.includes('export async 
 check(baja.includes('getOrgIdDelHost') && baja.includes('bajaRecordatoriosValida') && !/go ?admin/i.test(baja), 'la baja usa la organización del host, firma y sin marca de la plataforma')
 check(promoSrc.includes('conFranja') && promoSrc.includes('compare_price'), 'promociones con franja no prometen fecha; precio rebajado con fin sí')
 
+// ─── Fase 3: carrito guardado ──────────────────────────────────────────────────────────────
+const cg = await cargar('lib/carrito/carritoGuardado.ts')
+const sucio = cg.lineasParaGuardar([
+  { id: '7_1', productId: 7, name: 'Tenis', price: 1000, quantity: 2, variantAttributes: { Talla: '40' }, email: 'no@debe.ir' },
+  { id: 'x', price: 5, quantity: 1 },
+  { productId: 8, name: 'Gratis', price: -1, quantity: 1 },
+  { productId: 9, name: 'Medias', price: 500, quantity: 0 },
+])
+check(sucio.items.length === 1 && sucio.cantidad === 2 && sucio.total === 2000, 'el carrito guardado descarta lo ilegible')
+check(!JSON.stringify(sucio.items).includes('no@debe.ir'), 'las líneas no llevan datos personales')
+check(cg.lineasParaGuardar(Array.from({ length: 90 }, (_, i) => ({ productId: i + 1, price: 1, quantity: 1 }))).items.length === cg.MAX_LINEAS_CARRITO, 'tope de líneas')
+check(cg.claveCarritoValida(cg.nuevaClaveCarrito('1700000000000-abc123', 'f0e1d2c3-b4a5')) && !cg.claveCarritoValida('x'), 'clave del carrito válida y ligada a la sesión')
+check(cg.ESPERA_GUARDAR_CARRITO_MS >= 3000 && cg.ESPERA_GUARDAR_CARRITO_MS <= 5000, 'debounce de 3 a 5 s')
+check(cg.TEXTO_RECORDAR_CARRITO === 'Recuérdame mi carrito si no termino.', 'texto de la casilla')
+
+const wizard = await leer('components/site/CheckoutWizard.tsx')
+const hook = await leer('components/site/checkout/useCarritoGuardado.ts')
+const casilla = await leer('components/site/checkout/RecordarCarrito.tsx')
+const guardar = await leer('app/api/carrito/guardar/route.ts')
+const clic = await leer('app/api/recordatorios/clic/route.ts')
+const colaCarrito = await leer('lib/carrito/procesarCarritos.ts')
+const cron = await leer('app/api/cron/carritos-abandonados/route.ts')
+const paginaCarrito = await leer('app/retomar/carrito/[id]/page.tsx')
+check(wizard.includes('useState(false)') && /\[recordarCarrito, setRecordarCarrito\] = useState\(false\)/.test(wizard), 'la casilla empieza SIN marcar (Ley 1581)')
+check(wizard.includes('<RecordarCarrito') && wizard.includes('marcarCarritoRecuperado(') && wizard.includes('useCarritoGuardado({'), 'checkout: casilla, guardado y «recuperado»')
+check(casilla.includes('type="checkbox"') && !casilla.includes('defaultChecked'), 'la casilla no viene marcada')
+check(hook.includes('ESPERA_GUARDAR_CARRITO_MS') && hook.includes('huella === ultima.current') && hook.includes("'/api/carrito/guardar'"), 'el navegador escribe con debounce, sin repetir y por el servidor')
+check(!hook.includes('createClient') && !hook.includes('supabase'), 'el navegador nunca escribe en la base')
+check(guardar.includes('getOrgIdDelHost') && guardar.includes('fn_guardar_carrito_web') && guardar.includes('fn_carrito_recuperado') && guardar.includes('checkRateLimit'), 'la ruta usa la org del host, la RPC y un tope por IP')
+check(guardar.includes("body.consentimiento === true") && guardar.includes('p_consent: consentimiento'), 'el contacto solo viaja con la casilla')
+check(clic.includes('tokenSeguimientoValido') && clic.includes('enlaceCarritoValido') && clic.includes('web_reminder_clicks'), 'el clic exige el token del enlace')
+check(colaCarrito.includes('fn_reclamar_carritos_recordatorio') && colaCarrito.includes('fn_carritos_segundo') && colaCarrito.includes("closed_reason: carrito.omitidos.length ? 'agotado' : 'vacio'"), 'cola del carrito: reclamo, segundo y sin correo si todo se agotó')
+check(cron.includes('procesarCarritosRecordatorio'), 'el carrito va en el mismo cron de 15 minutos')
+check(paginaCarrito.includes('enlaceCarritoValido') && paginaCarrito.includes("'vencido'") && paginaCarrito.includes('Terminar mi compra'), '«Terminar mi compra» con enlace firmado que vence')
+check(!/go ?admin/i.test(paginaCarrito + casilla), 'sin la marca de la plataforma')
+
 if (fallas.length) {
   console.error(`✗ verify-recordatorio-compra: ${fallas.length} de ${n} fallaron`)
   for (const f of fallas) console.error(`  - ${f}`)

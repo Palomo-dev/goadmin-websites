@@ -11,7 +11,7 @@ import { createAdminClient } from '@/lib/supabase/server'
 import { filterStockByBranches, getAvailableStock } from '@/lib/stock'
 import { esSede, leerCartaSede, resolverSedeCarta, type CartaSede } from '@/lib/products/carta-sede'
 import { leerDatosPrecio } from '@/lib/products/precio-servidor-lectura'
-import { resolverLineasPedido } from '@/lib/products/precio-servidor'
+import { resolverLineasPedido, type LineaCliente } from '@/lib/products/precio-servidor'
 import { rutaSeguimiento } from '@/lib/orders/tokenSeguimiento'
 import { SLUGS_RESERVADOS } from '@/lib/outlet/rutaSitio'
 import {
@@ -175,12 +175,37 @@ export async function cargarRetoma(organizationId: number, orderId: string, opci
     return { tipo: 'retomar', recompra, ...base, lineas: [], omitidos, existencias: {}, sedeCarta: null }
   }
 
+  const hoy = await lineasDeHoy(sb, organizationId, destino.branchId, lineasCliente)
+  if (!hoy) return { tipo: 'error' }
+  return { tipo: 'retomar', recompra, ...base, lineas: hoy.lineas, omitidos: [...omitidos, ...hoy.omitidos], existencias: hoy.existencias, sedeCarta: hoy.sedeCarta }
+}
+
+export interface LineasDeHoy {
+  lineas: LineaRetoma[]
+  omitidos: ProductoOmitido[]
+  existencias: Record<number, number | null>
+  sedeCarta: number | null
+}
+
+/**
+ * Las líneas con los precios de HOY (la misma resolución que `/api/orders`), la foto, la variante
+ * y sin lo agotado. La usan «Retomar mi pedido» (pedido vencido) y «Terminar mi compra» (carrito
+ * guardado). `null` si no se pudieron leer los precios.
+ */
+export async function lineasDeHoy(
+  sb: any,
+  organizationId: number,
+  branchIdDestino: number | null,
+  lineasCliente: (LineaCliente & { productId: number })[],
+): Promise<LineasDeHoy | null> {
+  const omitidos: ProductoOmitido[] = []
+  if (lineasCliente.length === 0) return { lineas: [], omitidos, existencias: {}, sedeCarta: null }
   const productIds = lineasCliente.map((l) => l.productId)
-  const sedeCarta = destino.branchId ?? await resolverSedeCarta(organizationId, null)
+  const sedeCarta = branchIdDestino ?? await resolverSedeCarta(organizationId, null)
   const lectura = await leerDatosPrecio(sb, organizationId, productIds, sedeCarta)
   if (!lectura.ok) {
     console.error('[retomar] No se pudieron leer los precios', { organizationId, error: lectura.error })
-    return { tipo: 'error' }
+    return null
   }
   let carta: CartaSede | null = null
   if (esSede(sedeCarta)) {
@@ -191,7 +216,7 @@ export async function cargarRetoma(organizationId: number, orderId: string, opci
   const resuelto = resolverLineasPedido(lineasCliente, lectura.datos, { organizationId, carta })
   const ficha = await fichaDeProductos(sb, organizationId, resuelto.lineas.map((l) => l.productId))
   // Mismas sedes que el catálogo muestra: la sede publicada del enlace o las que surten la web.
-  const sedesStock = destino.branchId ? [destino.branchId] : await (await import('@/lib/supabase/queries')).getWebStockBranchIds(organizationId)
+  const sedesStock = branchIdDestino ? [branchIdDestino] : await (await import('@/lib/supabase/queries')).getWebStockBranchIds(organizationId)
   const existencias = await existenciasDeProductos(sb, organizationId, resuelto.lineas.map((l) => l.productId), sedesStock)
   const lineas: LineaRetoma[] = []
   for (const l of resuelto.lineas) {
@@ -223,7 +248,7 @@ export async function cargarRetoma(organizationId: number, orderId: string, opci
   for (const p of resuelto.problemas) {
     omitidos.push({ nombre: p.nombre, detalle: p.detalle })
   }
-  return { tipo: 'retomar', recompra, ...base, lineas, omitidos, existencias, sedeCarta: esSede(sedeCarta) ? sedeCarta : null }
+  return { lineas, omitidos, existencias, sedeCarta: esSede(sedeCarta) ? sedeCarta : null }
 }
 
 /**
@@ -329,4 +354,86 @@ async function fichaDeProductos(
   // imagenRetoma elige la del producto y, si no hay, la del padre.
   for (const ficha of mapa.values()) ficha.fotos = fotos
   return mapa
+}
+
+// ─── Carrito guardado («Terminar mi compra», Figma 3336:98648 fase 3) ────────────────────────
+
+export type ResultadoCarritoGuardado =
+  | { tipo: 'no_encontrado' }
+  | { tipo: 'error' }
+  /** El enlace pasó sus 7 días. */
+  | { tipo: 'vencido' }
+  /** Ya terminó la compra con este carrito. */
+  | { tipo: 'recuperado' }
+  | {
+      tipo: 'retomar'
+      lineas: LineaRetoma[]
+      omitidos: ProductoOmitido[]
+      rutaCheckout: string
+      branchId: number | null
+      cliente: DatosClienteRetomar
+      existencias: Record<number, number | null>
+      contacto: { email: string | null; nombre: string | null }
+      recordatorioEnviado: string | null
+      clicPrevio: string | null
+      claveCarrito: string | null
+    }
+
+/**
+ * Lo que «Terminar mi compra» rearma desde un carrito guardado: las mismas líneas que el checkout
+ * mandaría (`lineasDeHoy`, precios de hoy y sin lo agotado) y el contacto SOLO si la persona marcó
+ * «Recuérdame mi carrito». Organización del host; service role filtrado por ella.
+ */
+export async function cargarCarritoGuardado(organizationId: number, cartId: string, ahora: Date = new Date()): Promise<ResultadoCarritoGuardado> {
+  const supabase = createAdminClient()
+  if (!supabase) return { tipo: 'error' }
+  const sb = supabase as any
+  const { data: carrito, error } = await sb
+    .from('carts')
+    .select('id, cart_key, branch_id, cart_data, contact_email, contact_phone, contact_name, reminder_consent_at, reminder_sent_at, reminder_clicked_at, recovered_order_id, expires_at')
+    .eq('id', cartId)
+    .eq('organization_id', organizationId)
+    .maybeSingle()
+  if (error) {
+    console.error('[carrito-guardado] No se pudo leer el carrito', { organizationId, error: error.message })
+    return { tipo: 'error' }
+  }
+  if (!carrito) return { tipo: 'no_encontrado' }
+  if (carrito.recovered_order_id) return { tipo: 'recuperado' }
+  if (carrito.expires_at && Date.parse(carrito.expires_at) < ahora.getTime()) return { tipo: 'vencido' }
+
+  const { data: sede } = await sb
+    .from('branches')
+    .select('id, slug, is_web_published')
+    .eq('id', carrito.branch_id)
+    .eq('organization_id', organizationId)
+    .maybeSingle()
+  const destino = destinoRetomar(
+    sede ? { id: Number(sede.id), slug: sede.slug ?? null, publicada: sede.is_web_published === true } : null,
+    SLUGS_RESERVADOS,
+  )
+  const items = Array.isArray(carrito.cart_data?.items) ? (carrito.cart_data.items as any[]) : []
+  const lineasCliente = items
+    .map((i) => ({ ...i, productId: Number(i?.productId ?? i?.id) }))
+    .filter((i) => Number.isInteger(i.productId) && i.productId > 0) as (LineaCliente & { productId: number })[]
+  const hoy = await lineasDeHoy(sb, organizationId, destino.branchId, lineasCliente)
+  if (!hoy) return { tipo: 'error' }
+  const conContacto = !!carrito.reminder_consent_at
+  return {
+    tipo: 'retomar',
+    lineas: hoy.lineas,
+    omitidos: hoy.omitidos,
+    rutaCheckout: destino.ruta,
+    branchId: destino.branchId,
+    cliente: datosClienteRetomar(
+      conContacto ? carrito.contact_name ?? null : null,
+      conContacto ? carrito.contact_email ?? null : null,
+      conContacto ? carrito.contact_phone ?? null : null,
+    ),
+    existencias: hoy.existencias,
+    contacto: { email: conContacto ? carrito.contact_email ?? null : null, nombre: conContacto ? carrito.contact_name ?? null : null },
+    recordatorioEnviado: carrito.reminder_sent_at ?? null,
+    clicPrevio: carrito.reminder_clicked_at ?? null,
+    claveCarrito: typeof carrito.cart_key === 'string' ? carrito.cart_key : null,
+  }
 }

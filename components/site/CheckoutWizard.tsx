@@ -87,6 +87,8 @@ import {
 import { admiteReintento, carritoAlVolver, guardarPedidoPendiente, leerPedidoPendiente, numeroPedidoValido } from './checkout/pedidoPendiente'
 import { ESPERA_VISITA_PASO_MS, pasoVisitaCheckout, rutaVisitaCheckout } from './checkout/visitaPaso'
 import { VisitTracker } from './VisitTracker'
+import { RecordarCarrito } from './checkout/RecordarCarrito'
+import { marcarCarritoRecuperado, useCarritoGuardado } from './checkout/useCarritoGuardado'
 
 interface CartModifier {
   typeId: number
@@ -209,6 +211,8 @@ interface CheckoutWizardProps {
   prefijoSede?: string
   /** Carta o catálogo de esta sede, con su prefijo: «Seguir pidiendo» de la confirmación. */
   rutaSeguirPidiendo?: string
+  /** Página legal del pie (política de datos): enlace junto a «Recuérdame mi carrito». */
+  enlacePoliticas?: string | null
 }
 
 // Bold: 'bold_link' es el método del link de pago (el único de Bold que va en la tienda).
@@ -230,7 +234,7 @@ const DEFAULT_SETTINGS: CheckoutSettings = {
   shippingDescription: '',
 }
 
-export function CheckoutWizard({ organizationId, primaryColor, paymentMethods: todosLosMetodos, checkoutSettings, isRestaurant = false, organizationSubdomain, branchId, sedePedido = null, sedesSelector = [], sedeActualId = null, sedePorDefectoId = null, prefijoSede = '', rutaSeguirPidiendo }: CheckoutWizardProps) {
+export function CheckoutWizard({ organizationId, primaryColor, paymentMethods: todosLosMetodos, checkoutSettings, isRestaurant = false, organizationSubdomain, branchId, sedePedido = null, sedesSelector = [], sedeActualId = null, sedePorDefectoId = null, prefijoSede = '', rutaSeguirPidiendo, enlacePoliticas = null }: CheckoutWizardProps) {
   const settings = { ...DEFAULT_SETTINGS, ...checkoutSettings }
   const isOnePage = settings.checkoutMode === 'one_page'
   const { formatPrice: fmtPrice, currency: displayCurrency, baseCurrency, loading } = useCurrency()
@@ -243,6 +247,8 @@ export function CheckoutWizard({ organizationId, primaryColor, paymentMethods: t
   const [cartItems, setCartItems] = useState<CartItem[]>([])
   const [submitting, setSubmitting] = useState(false)
   const [orderComplete, setOrderComplete] = useState(false)
+  // «Recuérdame mi carrito si no termino» (Figma 3336:98648): SIN marcar por defecto (Ley 1581).
+  const [recordarCarrito, setRecordarCarrito] = useState(false)
   const [orderNumber, setOrderNumber] = useState<string | null>(null)
   const [paymentError, setPaymentError] = useState<string | null>(null)
   const [resumenPedido, setResumenPedido] = useState<ResumenPedidoConfirmado | null>(null)
@@ -1185,6 +1191,8 @@ export function CheckoutWizard({ organizationId, primaryColor, paymentMethods: t
       }
 
       const createdOrderNumber = orderData.orderNumber
+      // El pedido salió de este carrito: queda «recuperado» con su id (solo informa; no espera).
+      marcarCarritoRecuperado(organizationSubdomain || '', typeof orderData.orderId === 'string' ? orderData.orderId : null)
 
       // Auto-guardar dirección como principal si el usuario está autenticado y no tiene direcciones
       if (isAuthenticated && savedAddresses.length === 0 && customerData.address) {
@@ -1444,6 +1452,17 @@ export function CheckoutWizard({ organizationId, primaryColor, paymentMethods: t
     ? conPrefijo(`/pedido/${encodeURIComponent(reintento.orderNumber)}${reintento.trackingToken ? `?t=${reintento.trackingToken}` : ''}`, prefijoSede)
     : ''
 
+  // Carrito guardado en el servidor (Figma 3336:98648, fase 3): anónimo, con debounce y al cambiar
+  // de paso; el contacto solo con «Recuérdame mi carrito» marcada. No toca el pedido ni el pago.
+  useCarritoGuardado({
+    subdomain: organizationSubdomain || '',
+    items: cartItems,
+    paso: pasoVisitaCheckout({ unaPagina: isOnePage, pasoVisible: step, datosCompletos }),
+    branchId: sedePromocion ?? sedePorDefectoId ?? null,
+    recordar: { consentimiento: recordarCarrito, email: customerData.email, phone: customerData.phone, nombre: nombreCompleto },
+    activo: !orderComplete && !submitting,
+  })
+
   // --- ESTADOS ESPECIALES ---
 
   if (orderComplete) {
@@ -1604,16 +1623,19 @@ export function CheckoutWizard({ organizationId, primaryColor, paymentMethods: t
   const campoContacto = (clave: ClaveCampo) => {
     if (clave === 'email') {
       return (
-        <CampoCheckout
-          key="email"
-          def={campoDe(camposCheckout, 'email')}
-          valor={customerData.email}
-          onCambio={(v) => setCustomerData((prev) => ({ ...prev, email: v }))}
-          error={errorDe(errores, 'email')}
-          mostrarError={mostrarErrores || !!tocados.email}
-          onSalir={() => tocar('email')}
-          color={primaryColor}
-        />
+        <div key="email">
+          <CampoCheckout
+            def={campoDe(camposCheckout, 'email')}
+            valor={customerData.email}
+            onCambio={(v) => setCustomerData((prev) => ({ ...prev, email: v }))}
+            error={errorDe(errores, 'email')}
+            mostrarError={mostrarErrores || !!tocados.email}
+            onSalir={() => tocar('email')}
+            color={primaryColor}
+          />
+          {/* Figma 3336:98648: una línea bajo el correo, sin pasos nuevos; sin marcar por defecto. */}
+          <RecordarCarrito marcada={recordarCarrito} onCambio={setRecordarCarrito} color={primaryColor} enlacePoliticas={enlacePoliticas} />
+        </div>
       )
     } else if (clave === 'celular') {
       return (

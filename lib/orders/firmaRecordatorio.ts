@@ -49,3 +49,25 @@ export function celularParaBaja(valor: unknown): string | null {
   const d = valor.replace(/\D/g, '')
   return d.length >= 7 && d.length <= 15 ? d : null
 }
+
+/**
+ * Enlace «Terminar mi compra» del carrito sin terminar: firma organización + carrito. Vence con el
+ * carrito (`carts.expires_at`, 7 días después del último movimiento): lo comprueba la página.
+ */
+export function firmarEnlaceCarrito(organizationId: number, cartId: string): string | null {
+  const s = secreto()
+  if (!s) return null
+  return createHmac('sha256', s).update(`enlace-carrito:${organizationId}:${cartId}`).digest('base64url').slice(0, 32)
+}
+
+export function enlaceCarritoValido(organizationId: number, cartId: string, token: unknown): boolean {
+  if (typeof token !== 'string' || token.length !== 32) return false
+  const esperada = firmarEnlaceCarrito(organizationId, cartId)
+  return !!esperada && esperada.length === token.length && timingSafeEqual(Buffer.from(esperada), Buffer.from(token))
+}
+
+/** `/retomar/carrito/<id>?t=<firma>`; `null` sin secreto. */
+export function rutaCarritoGuardado(organizationId: number, cartId: string): string | null {
+  const t = firmarEnlaceCarrito(organizationId, cartId)
+  return t ? `/retomar/carrito/${cartId}?t=${encodeURIComponent(t)}` : null
+}

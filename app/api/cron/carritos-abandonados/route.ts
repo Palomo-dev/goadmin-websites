@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/server'
 import { cronAutorizado } from '@/lib/orders/cronAutorizado'
 import { ErrorReclamoCola, procesarColaCompraPendiente } from '@/lib/orders/procesarColaCompraPendiente'
+import { procesarCarritosRecordatorio } from '@/lib/carrito/procesarCarritos'
+import { claveResend } from '@/lib/orders/claveResend'
 // Proyecto `goadmin-websites` (alias 8fs1). El otro proyecto no envía.
 import { otroProyecto } from '@/lib/orders/proyectoCola'
 
@@ -9,7 +11,9 @@ export const dynamic = 'force-dynamic'
 export const maxDuration = 60
 
 /**
- * Un correo por pedido, unas dos horas después de quedar cancelado o expirado.
+ * Un correo por pedido, unas dos horas después de quedar cancelado o expirado. Desde el
+ * 2026-11-30 también «Tu carrito te espera» (Figma 3336:98648): carritos con la casilla marcada,
+ * en la misma corrida y con su propio reclamo en la base (`procesarCarritosRecordatorio`).
  *
  * Lo llama pg_cron cada 15 minutos, al proyecto que tiene la clave de
  * servicio. El otro proyecto de Vercel comparte el repositorio y no debe
@@ -32,10 +36,21 @@ async function procesar(request: NextRequest) {
   if (otroProyecto()) {
     return NextResponse.json({ ok: true, omitido: 'otro_proyecto' })
   }
+  // El carrito sin terminar va aparte: un fallo de una cola no frena la otra.
+  const carritos = async () => {
+    try {
+      const apiKey = await claveResend(supabase)
+      return apiKey ? await procesarCarritosRecordatorio(supabase, apiKey) : null
+    } catch (err) {
+      console.error('[carritos-abandonados] Falló el carrito sin terminar', { err: err instanceof Error ? err.message : String(err) })
+      return null
+    }
+  }
   try {
     const resultado = await procesarColaCompraPendiente(supabase)
-    return NextResponse.json({ ok: true, ...resultado })
+    return NextResponse.json({ ok: true, ...resultado, carritos: await carritos() })
   } catch (err) {
+    await carritos()
     if (err instanceof ErrorReclamoCola) {
       console.error('[carritos-abandonados] No se pudo reclamar la cola', {
         sqlstate: err.sqlstate,

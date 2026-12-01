@@ -4,6 +4,7 @@ import { useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { reemplazarCarrito } from '@/lib/cart'
 import type { DatosClienteRetomar, LineaRetoma } from '@/lib/orders/compraPendiente'
+import { claveStorageCarrito } from '@/lib/carrito/carritoGuardado'
 
 function guardarCliente(subdomain: string, cliente: DatosClienteRetomar) {
   const key = `checkout_customer_${subdomain}`
@@ -37,6 +38,9 @@ export function RetomarCompra({
   cliente,
   color,
   textoBoton,
+  claveCarrito = null,
+  textoAccion = 'Retomar mi compra',
+  clic = null,
 }: {
   lineas: LineaRetoma[]
   omitidos: { nombre: string; detalle: string }[]
@@ -46,13 +50,41 @@ export function RetomarCompra({
   cliente: DatosClienteRetomar
   color: string
   textoBoton: string
+  /** Carrito guardado («Terminar mi compra»): el checkout sigue con la MISMA fila y la marca recuperada. */
+  claveCarrito?: string | null
+  textoAccion?: string
+  /** Llegó por el enlace de un recordatorio: se registra el clic (Reportes › «Compras recuperadas»). */
+  clic?: { o: 'p' | 'c'; id: string; t: string } | null
 }) {
   const router = useRouter()
+
+  useEffect(() => {
+    if (!clic) return
+    try {
+      void fetch('/api/recordatorios/clic', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(clic),
+        keepalive: true,
+      }).catch(() => {})
+    } catch {
+      /* sin red: no importa */
+    }
+    // Una vez al abrir el enlace.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   function armar() {
     if (lineas.length === 0) return
     reemplazarCarrito(subdomain, branchId, lineas)
     guardarCliente(subdomain, cliente)
+    if (claveCarrito) {
+      try {
+        sessionStorage.setItem(claveStorageCarrito(subdomain), claveCarrito)
+      } catch {
+        /* sin almacenamiento: el checkout abre otro carrito */
+      }
+    }
   }
 
   useEffect(() => {
@@ -79,7 +111,7 @@ export function RetomarCompra({
         className="mt-4 inline-block rounded-lg px-6 py-3 text-sm font-semibold"
         style={{ backgroundColor: color, color: textoBoton }}
       >
-        Retomar mi compra
+        {textoAccion}
       </button>
     </div>
   )

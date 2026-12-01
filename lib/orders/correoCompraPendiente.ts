@@ -159,7 +159,8 @@ export async function enviarCorreoCompraPendiente(
       promocion,
       zona,
       ahora,
-      urlRetomar: `${origen}${ruta}`,
+      // `o=r`: el clic se cuenta para «Compras recuperadas» (Reportes).
+      urlRetomar: `${origen}${ruta}&o=r`,
       urlBaja: baja,
       segundo: !!segundo,
       conSegundo: normalizarRecordatorios(ajustes?.reminders).compra_pendiente.segundo24h,

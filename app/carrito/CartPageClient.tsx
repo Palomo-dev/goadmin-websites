@@ -13,6 +13,7 @@ import {
 import { EncabezadoPagina } from '@/components/site/volver/EncabezadoPagina'
 import { INICIO, type Miga } from '@/lib/navegacion/volver'
 import { getCartKey } from '@/lib/utils'
+import { useCarritoGuardado } from '@/components/site/checkout/useCarritoGuardado'
 import { cambiarCantidadLinea, quitarLineaCarrito } from '@/lib/carrito/cantidadLinea'
 import { useCartPromotions, promotionsForItem, promotionBadgeLabel } from '@/lib/hooks/useCartPromotions'
 import { subtotalParaEnvioGratis } from '@/lib/shipping/envioGratisDescontado'
@@ -120,6 +121,8 @@ export function CartPageClient({
 
   // Promociones automáticas (mismo motor que el drawer, el checkout y /api/orders)
   const { promotions, totalDiscount: promoDiscount, itemDiscounts } = useCartPromotions({ organizationId, branchId, items })
+  // Carrito guardado en el servidor (paso «en carrito», anónimo y con debounce; Figma 3336:98648).
+  useCarritoGuardado({ subdomain: organizationSubdomain, items, paso: 'carrito', branchId: branchId ?? null })
 
   useEffect(() => {
     const loadCart = () => {

@@ -48,13 +48,13 @@ export default async function RetomarPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>
-  searchParams: Promise<{ t?: string | string[]; recompra?: string | string[] }>
+  searchParams: Promise<{ t?: string | string[]; recompra?: string | string[]; o?: string | string[] }>
 }) {
   const org = await getOrg()
   if (!org) return <NotFoundPage />
 
   const { id } = await params
-  const { t, recompra } = await searchParams
+  const { t, recompra, o } = await searchParams
   const token = typeof t === 'string' && /^[A-Za-z0-9_-]{16,64}$/.test(t) ? t : null
   if (!isValidUUID(id) || !token || !tokenSeguimientoValido(org.id, id, token)) {
     return <NotFoundPage />
@@ -157,6 +157,8 @@ export default async function RetomarPage({
           cliente={retoma.cliente}
           color={color}
           textoBoton={textoBoton}
+          // `o=r`: viene del correo «Tu compra quedó pendiente» (Reportes › «Compras recuperadas»).
+          clic={o === 'r' ? { o: 'p', id, t: token } : null}
         />
       )}
     </Tarjeta>
