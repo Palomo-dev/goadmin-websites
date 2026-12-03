@@ -192,7 +192,7 @@ body[data-barra-pedido-mesa] [data-pie-mesa] {
   background-color: var(--secondary-color);
   color: #ffffff;
 }
-[data-seccion-fondo='oscuro'] :is(h1, h2, h3, h4, h5, h6, p, li) { color: inherit; }
+[data-seccion-fondo='oscuro'] :is(h1, h2, h3, h4, h5, h6, p, li):not([data-superficie-propia] *) { color: inherit; }
 
 /* Tipografía propia de la sección (variables de variablesCssSeccion). */
 [data-seccion-fuente-titulo] :is(h1, h2, h3, h4, h5, h6) { font-family: var(--seccion-fuente-titulo); }
@@ -218,7 +218,15 @@ body[data-barra-pedido-mesa] [data-pie-mesa] {
 
 /* Colores de la sección: `marca:<rol>` llega como var(--primary-color)… y sigue a la marca. */
 [data-seccion-color-texto],
-[data-seccion-color-texto] :is(h1, h2, h3, h4, h5, h6, p, li) { color: var(--seccion-color-texto); }
+[data-seccion-color-texto] :is(h1, h2, h3, h4, h5, h6, p, li):not([data-superficie-propia] *) { color: var(--seccion-color-texto); }
+/* Bloques con superficie propia (tarjeta de producto…): el color de texto de la sección (y el blanco de
+   «fondo oscuro») es para el título y la descripción de la sección, no para lo que va sobre la
+   superficie del bloque. Sin esto un nombre o una marca quedan blancos sobre una tarjeta blanca. La
+   exclusión de arriba suelta los h1–li de dentro; esta regla corta además la herencia para el texto
+   sin clase propia y devuelve el color del tema (el de un sitio sin sección de color). */
+:is([data-seccion-color-texto], [data-seccion-fondo='oscuro']) [data-superficie-propia] {
+  color: var(--text-color, CanvasText);
+}
 [data-seccion-color-borde] :is(.border, .border-t, .border-b, .border-l, .border-r, .border-y, .border-x, hr) {
   border-color: var(--seccion-color-borde);
 }

@@ -1169,6 +1169,7 @@ export function ProductCard({
   if (variant === 'compact' && !estiloTarjeta) {
     return (
       <div
+        data-superficie-propia=""
         className={`bg-white rounded-xl border overflow-hidden flex transition-opacity ${className}`}
         style={{ opacity: removing ? 0.5 : 1 }}
       >
@@ -1218,6 +1219,7 @@ export function ProductCard({
   if (variant === 'list' && !estiloTarjeta) {
     return (
       <div
+        data-superficie-propia=""
         className={`flex gap-4 p-4 bg-white dark:bg-gray-800/50 rounded-xl border dark:border-gray-700 hover:shadow-md transition-shadow ${className}`}
       >
         <Link href={ruta(`/productos/${product.uuid}`)} className="shrink-0">
@@ -1412,6 +1414,7 @@ export function ProductCard({
 
   return (
     <div
+      data-superficie-propia=""
       className={`group ${cardClassName} ${legacyDarkClasses.join(' ')} ${className}`}
       style={cardStyleObj}
       {...(razonContador ? { 'data-contador-razon': razonContador } : {})}

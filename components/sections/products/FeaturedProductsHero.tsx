@@ -150,7 +150,7 @@ export function FeaturedProductsHero({ content, primaryColor = '#3B82F6', data, 
       {barra}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Producto principal */}
-        <a href={ruta(`/productos/${hero.uuid}`)} className="group bg-white dark:bg-gray-800 rounded-xl shadow-sm border dark:border-gray-700 overflow-hidden">
+        <a href={ruta(`/productos/${hero.uuid}`)} data-superficie-propia="" className="group bg-white dark:bg-gray-800 rounded-xl shadow-sm border dark:border-gray-700 overflow-hidden">
           <div className="aspect-square bg-gray-100 dark:bg-gray-700 overflow-hidden relative">
             {heroImg ? (
               <Image src={heroImg} alt={hero.name} fill className="object-cover group-hover:scale-105 transition-transform" sizes="(max-width: 1024px) 100vw, 50vw" />
@@ -178,7 +178,7 @@ export function FeaturedProductsHero({ content, primaryColor = '#3B82F6', data, 
             const price = getPrice(product)
             const compare = showCompare && price !== null ? getComparePrice(product) : null
             return (
-              <a key={product.id} href={ruta(`/productos/${product.uuid}`)} className="group bg-white dark:bg-gray-800 rounded-xl shadow-sm border dark:border-gray-700 overflow-hidden">
+              <a key={product.id} href={ruta(`/productos/${product.uuid}`)} data-superficie-propia="" className="group bg-white dark:bg-gray-800 rounded-xl shadow-sm border dark:border-gray-700 overflow-hidden">
                 <div className="aspect-square bg-gray-100 dark:bg-gray-700 overflow-hidden relative">
                   {imgUrl ? (
                     <Image src={imgUrl} alt={product.name} fill className="object-cover group-hover:scale-105 transition-transform" sizes="25vw" />

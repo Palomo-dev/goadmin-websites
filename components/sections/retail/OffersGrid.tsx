@@ -191,7 +191,7 @@ export function OffersGrid({ content, primaryColor = '#3B82F6', organization, da
       {manualOffers.length > 0 && (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mb-10">
           {manualOffers.map((offer, i) => (
-            <div key={i} className="rounded-xl overflow-hidden border dark:border-gray-700 bg-white dark:bg-gray-800 hover:shadow-lg transition-shadow">
+            <div key={i} data-superficie-propia="" className="rounded-xl overflow-hidden border dark:border-gray-700 bg-white dark:bg-gray-800 hover:shadow-lg transition-shadow">
               {offer.image_url && <img src={offer.image_url} alt={offer.title} className="w-full h-48 object-cover" loading="lazy" />}
               <div className="p-5">
                 {offer.discount && (
