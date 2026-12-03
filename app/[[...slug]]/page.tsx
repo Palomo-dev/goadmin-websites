@@ -56,7 +56,6 @@ import { ContactSection } from '@/components/site/sections/ContactSection'
 import { contactoEscritoAMano, seccionesContactoRespaldo } from '@/lib/website/contactoRespaldo'
 import { VARIANTE_FORMULARIO_TARJETA } from '@/lib/website/v2/contrato/paginaContacto'
 import { getBusinessTypeConfig } from '@/types/organization'
-import { NotFoundPage } from '@/components/site/NotFoundPage'
 import { OrganizationLayout } from '@/components/site/OrganizationLayout'
 import { PreviewableSections } from '@/components/sections/PreviewableSections'
 import { JsonLd, buildOrganizationJsonLd, buildWebsiteJsonLd, buildBreadcrumbJsonLd } from '@/components/site/JsonLd'
@@ -86,10 +85,9 @@ export async function generateMetadata({ params }: { params: Promise<{ slug?: st
   const ctx = await getOrgContext(slug?.[0])
 
   if (!ctx) {
-    return {
-      title: 'Sitio no encontrado',
-      description: 'El sitio que buscas no existe'
-    }
+    // 404 real (app/not-found.tsx). Un 200 con «Sitio no encontrado» se llegaba a guardar
+    // en el CDN de la portada y la tienda aparecía caída aunque los datos estuvieran bien.
+    notFound()
   }
 
   const { organization, branchId, outlet, effectiveSettings: settings, pathPrefixConsumed } = ctx
@@ -175,7 +173,7 @@ export default async function CatchAllPage({ params, searchParams }: { params: P
   const ctx = await getOrgContext(slug?.[0])
 
   if (!ctx) {
-    return <NotFoundPage />
+    notFound()
   }
 
   const { organization, outlet, branchId, pathPrefixConsumed, effectiveSettings: settings, primaryColor, template, headerNav, headerNavTree, footerNav, footerNavTree, menuCategories, megaMenuItems, websiteMenus: footerMenus, frozenReason, showCurrencyCode, currencyPosition } = ctx

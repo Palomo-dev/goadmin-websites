@@ -80,6 +80,7 @@ ok((producto.match(/return <NotFoundPage \/>/g) || []).length === 1, '2k: NotFou
 
 const comodin = leer('app/[[...slug]]/page.tsx')
 ok(!/>Página no encontrada</.test(comodin) && !/>404</.test(comodin), '2l: la página comodín ya no tiene su propio 404')
+ok(/if \(!ctx\) \{\s*notFound\(\)/.test(comodin) && !/return <NotFoundPage \/>/.test(comodin), '2l2: sin tienda, notFound() (404), no un 200 con NotFoundPage')
 ok(/return redirigirONoEncontrado\(\{[\s\S]*?ruta: `\/\$\{effectivePath\.join\('\/'\)\}`/.test(comodin), '2m: ruta suelta → gancho con la ruta sin prefijo de sede')
 
 const servicio = leer('app/servicios/[id]/page.tsx')

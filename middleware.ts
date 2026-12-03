@@ -16,6 +16,7 @@ import {
 import { CacheResistente, FALLO } from '@/lib/middleware/cacheResistente'
 import { conTope, crearFetchConTiempo, crearPresupuesto, restante, type PresupuestoBase } from '@/lib/supabase/fetchConTiempo'
 import { MW_CONSULTA_MS, MW_GET_USER_MS, MW_PRESUPUESTO_BD_MS, MW_SONDA_MS, traeCookieSesion } from '@/lib/middleware/tiempos'
+import { CABECERA_CACHE_PORTADA, CACHE_PORTADA, CACHE_PORTADA_NO_GUARDAR } from '@/lib/site/cachePortada'
 
 // Dominios del sistema donde se sirven los sitios de organizaciones.
 // Se comparan contra el host completo (no por número de etiquetas) para
@@ -144,7 +145,7 @@ async function orgDeDominio(
 // Dominios de la organización por host y forma del principal (sonda), en memoria por instancia:
 // como mucho 2 consultas por host y una sonda por principal cada REDIRECCION_TTL_MS.
 const REDIRECCION_TTL_MS = Number(process.env.REDIRECCION_PRINCIPAL_TTL_MS) || 5 * 60 * 1000
-type DominiosDelHost = { dominios: DominioDeOrg[]; esSede: boolean }
+type DominiosDelHost = { dominios: DominioDeOrg[]; esSede: boolean; existe: boolean }
 const dominiosPorHostCache = new CacheResistente<DominiosDelHost>({
   nombre: 'dominiosPorHostCache', ttlMs: REDIRECCION_TTL_MS, max: BRANCH_DOMAIN_CACHE_MAX,
 })
@@ -202,7 +203,7 @@ async function dominiosDelHost(
         branchId: (d.branch_id as number | null) ?? null,
       }))
     }
-    return { dominios, esSede }
+    return { dominios, esSede, existe: organizationId !== null }
   })
 }
 
@@ -543,6 +544,29 @@ export async function middleware(request: NextRequest) {
   } else if (isCustomDomain) {
     // Dominio custom de ORG: x-custom-domain lleva el hostname (sin www).
     respuesta.headers.set('x-custom-domain', effectiveHost)
+  }
+
+  // Portada publicada (`/`): caché de 30 s en el CDN solo si el host tiene tienda.
+  // Un host sin organización no se guarda (si no, «Sitio no encontrado» quedaba 30–60 s,
+  // o hasta 5 min con stale-if-error). `?preview=1` y /vista-previa/* no se tocan.
+  // Si la base no responde al resolver el host, se deja la caché de siempre
+  // para que stale-if-error pueda servir una portada buena.
+  if (
+    url.pathname === '/' &&
+    !url.searchParams.has('preview') &&
+    !esVistaPrevia &&
+    (request.method === 'GET' || request.method === 'HEAD')
+  ) {
+    const datos = await dominiosDelHost(supabase, {
+      subdomain: isCustomDomain ? null : subdomain,
+      customDomainHost: isCustomDomain ? effectiveHost : null,
+    })
+    // datos === null: la base falló; se deja la caché de siempre (stale-if-error).
+    const sinTienda = datos !== null && datos.existe === false
+    respuesta.headers.set(
+      CABECERA_CACHE_PORTADA,
+      sinTienda ? CACHE_PORTADA_NO_GUARDAR : CACHE_PORTADA,
+    )
   }
 
   return respuesta

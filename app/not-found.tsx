@@ -15,9 +15,19 @@ import { getOrgContext } from '@/lib/get-org-context'
  * en cada página (lib/site/redireccionONoEncontrado.ts); aquí solo se pinta.
  */
 
-export const metadata: Metadata = {
-  title: 'Página no encontrada',
-  robots: { index: false, follow: true },
+export async function generateMetadata(): Promise<Metadata> {
+  const ctx = await getOrgContext()
+  if (!ctx) {
+    return {
+      title: 'Sitio no encontrado',
+      description: 'El sitio que buscas no existe',
+      robots: { index: false, follow: true },
+    }
+  }
+  return {
+    title: 'Página no encontrada',
+    robots: { index: false, follow: true },
+  }
 }
 
 export default async function NoEncontrada() {

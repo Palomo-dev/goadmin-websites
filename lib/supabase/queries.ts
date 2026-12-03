@@ -611,6 +611,14 @@ async function directProductPhotoByCategory(
   return fallbackMap
 }
 
+/** Error de PostgREST «sin filas» (`.single()`), no un fallo de la base. */
+function esErrorConsultaSinFilas(error: { code?: string; message?: string } | null | undefined): boolean {
+  if (!error) return false
+  const code = error.code
+  const msg = error.message || ''
+  return code === 'PGRST116' || code === '425' || msg.includes('no rows')
+}
+
 /**
  * Obtiene una organización por su subdominio (busca en organization_domains)
  */
@@ -639,13 +647,15 @@ async function getOrganizationBySubdomainUncached(subdomain: string): Promise<Or
   // SEGUNDO: Buscar en organization_domains
   const host = `${subdomainLower}.goadmin.io`
   
-  const { data: domainData } = await supabase
+  const { data: domainData, error: domainError } = await supabase
     .from('organization_domains')
     .select('organization_id')
     .ilike('host', host)
     .eq('is_active', true)
     .limit(1)
-  
+
+  // Fallo de la base: lanzar para que unstable_cache NO cachee «no existe».
+  if (domainError && !esErrorConsultaSinFilas(domainError)) throw domainError
   if (!domainData || domainData.length === 0) {
     return null
   }
@@ -663,7 +673,9 @@ async function getOrganizationBySubdomainUncached(subdomain: string): Promise<Or
     .eq('id', orgId)
     .limit(1)
   
-  if (error || !data || data.length === 0) return null
+  // Fallo de la base: lanzar para que unstable_cache NO cachee «no existe».
+  if (error) throw error
+  if (!data || data.length === 0) return null
   return data[0] as OrganizationWithDetails
 }
 
@@ -684,13 +696,7 @@ async function getOrganizationByCustomDomainUncached(domain: string): Promise<Or
 
   // Si hay error de conexion (BD caida), lanzar para que unstable_cache NO cachee null.
   // Si es un 404/425 (no encontrado), devolver null (si se cachea, esta bien).
-  if (domainError) {
-    const code = (domainError as { code?: string }).code
-    const msg = (domainError as { message?: string }).message || ''
-    const isNotFound = code === 'PGRST116' || code === '425' || msg.includes('no rows')
-    if (!isNotFound) throw domainError
-    return null
-  }
+  if (domainError && !esErrorConsultaSinFilas(domainError)) throw domainError
   if (!domainData) return null
   
   const orgId = (domainData as { organization_id: number }).organization_id
@@ -705,8 +711,10 @@ async function getOrganizationByCustomDomainUncached(domain: string): Promise<Or
     `)
     .eq('id', orgId)
     .limit(1)
-  
-  if (error || !data || data.length === 0) return null
+
+  // Fallo de la base: lanzar para que unstable_cache NO cachee «no existe».
+  if (error) throw error
+  if (!data || data.length === 0) return null
   return data[0] as OrganizationWithDetails
 }
 
