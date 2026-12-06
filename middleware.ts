@@ -16,7 +16,7 @@ import {
 import { CacheResistente, FALLO } from '@/lib/middleware/cacheResistente'
 import { conTope, crearFetchConTiempo, crearPresupuesto, restante, type PresupuestoBase } from '@/lib/supabase/fetchConTiempo'
 import { MW_CONSULTA_MS, MW_GET_USER_MS, MW_PRESUPUESTO_BD_MS, MW_SONDA_MS, traeCookieSesion } from '@/lib/middleware/tiempos'
-import { CABECERA_CACHE_PORTADA, CACHE_PORTADA, CACHE_PORTADA_NO_GUARDAR } from '@/lib/site/cachePortada'
+import { CABECERA_CACHE_PORTADA, CACHE_PORTADA_NO_GUARDAR, RUTA_SITIO_NO_ENCONTRADO } from '@/lib/site/cachePortada'
 
 // Dominios del sistema donde se sirven los sitios de organizaciones.
 // Se comparan contra el host completo (no por número de etiquetas) para
@@ -546,11 +546,10 @@ export async function middleware(request: NextRequest) {
     respuesta.headers.set('x-custom-domain', effectiveHost)
   }
 
-  // Portada publicada (`/`): caché de 30 s en el CDN solo si el host tiene tienda.
-  // Un host sin organización no se guarda (si no, «Sitio no encontrado» quedaba 30–60 s,
-  // o hasta 5 min con stale-if-error). `?preview=1` y /vista-previa/* no se tocan.
-  // Si la base no responde al resolver el host, se deja la caché de siempre
-  // para que stale-if-error pueda servir una portada buena.
+  // Portada de un host sin tienda: no guardar «Sitio no encontrado» en el CDN.
+  // next.config.js pone la caché de 30 s en todo `/`; esta reescritura va a una
+  // Function que responde 404 con no-store (gana a next.config.js). Si la base
+  // falla, no se reescribe: se deja la caché de 30 s (stale-if-error).
   if (
     url.pathname === '/' &&
     !url.searchParams.has('preview') &&
@@ -561,12 +560,28 @@ export async function middleware(request: NextRequest) {
       subdomain: isCustomDomain ? null : subdomain,
       customDomainHost: isCustomDomain ? effectiveHost : null,
     })
-    // datos === null: la base falló; se deja la caché de siempre (stale-if-error).
     const sinTienda = datos !== null && datos.existe === false
-    respuesta.headers.set(
-      CABECERA_CACHE_PORTADA,
-      sinTienda ? CACHE_PORTADA_NO_GUARDAR : CACHE_PORTADA,
-    )
+    if (sinTienda) {
+      const destino = request.nextUrl.clone()
+      destino.pathname = RUTA_SITIO_NO_ENCONTRADO
+      const cabeceras = cabecerasSinSede(request)
+      if (subdomain) cabeceras.set('x-subdomain', subdomain)
+      if (outletSubdomain) cabeceras.set('x-outlet-subdomain', outletSubdomain)
+      if (isCustomOutletDomain) {
+        cabeceras.set('x-custom-domain', subdomain!)
+        cabeceras.set('x-custom-outlet-domain', effectiveHost)
+      } else if (isCustomDomain) {
+        cabeceras.set('x-custom-domain', effectiveHost)
+      }
+      const reescrita = NextResponse.rewrite(destino, { request: { headers: cabeceras } })
+      supabaseResponse.cookies.getAll().forEach((cookie) => reescrita.cookies.set(cookie))
+      respuesta.headers.forEach((valor, clave) => {
+        if (clave.startsWith('x-middleware-') || clave === 'set-cookie') return
+        reescrita.headers.set(clave, valor)
+      })
+      reescrita.headers.set(CABECERA_CACHE_PORTADA, CACHE_PORTADA_NO_GUARDAR)
+      return reescrita
+    }
   }
 
   return respuesta
