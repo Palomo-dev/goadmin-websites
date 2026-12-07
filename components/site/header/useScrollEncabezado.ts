@@ -50,3 +50,12 @@ export function useScrollEncabezado(modo: unknown): EstadoScrollEncabezado {
   if (!activo) return { activo: false, oculto: false, encogido: false }
   return { activo: true, ...estado }
 }
+
+/**
+ * Alto mínimo de una fila del encabezado. Con «Al bajar: Encoger», `--encoger-y` (globals.css)
+ * lo compacta en vertical; el ancho de cada barra no cambia. Sin el atributo, la variable vale 1.
+ */
+export function estiloAltoFilaEncabezado(px: number): { minHeight: string } {
+  return { minHeight: `calc(${Math.round(px)}px * var(--encoger-y, 1))` }
+}
+

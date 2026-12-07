@@ -570,7 +570,7 @@ export function HeaderLogo({
           width={height * 3}
           height={height}
           className="w-auto object-contain"
-          style={{ height: `${height}px` }}
+          style={{ height: `calc(${height}px * var(--encoger-y, 1))` }}
           priority
         />
       </Link>
@@ -594,11 +594,11 @@ export function HeaderLogo({
           style={{
             backgroundColor: primaryColor,
             color: textoSobreAcentoSiHex(primaryColor) ?? '#ffffff',
-            width: lado,
-            height: lado,
+            width: `calc(${lado}px * var(--encoger-y, 1))`,
+            height: `calc(${lado}px * var(--encoger-y, 1))`,
             borderRadius: 'min(var(--radio-sitio, 8px), 8px)',
             fontFamily: 'var(--font-heading)',
-            fontSize: Math.round(lado * 0.4),
+            fontSize: `calc(${Math.round(lado * 0.4)}px * var(--encoger-y, 1))`,
           }}
         >
           {iniciales}
@@ -617,7 +617,7 @@ export function HeaderLogo({
     <Link href={inicio} className="flex-shrink-0 flex items-center space-x-3" data-logo-encabezado="">
       <div
         className="rounded-xl flex items-center justify-center text-white font-bold text-lg"
-        style={{ backgroundColor: primaryColor, width: logoSize, height: logoSize }}
+        style={{ backgroundColor: primaryColor, width: `calc(${logoSize}px * var(--encoger-y, 1))`, height: `calc(${logoSize}px * var(--encoger-y, 1))` }}
       >
         {organization.name.substring(0, 2).toUpperCase()}
       </div>

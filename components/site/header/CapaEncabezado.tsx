@@ -5,10 +5,11 @@
  * inferior, panel configurable, categorías de la píldora).
  *
  * Por qué existe (2026-11-25, captura del celular de una tienda con «Al bajar: encoger»): con la
- * página bajada, SiteHeader envuelve el encabezado en un contenedor con `scale-[0.98]` (y con
- * «ocultar», `-translate-y-full`). Un `transform` —igual que `filter`, `backdrop-filter`,
- * `will-change: transform` o `contain: paint`— en un ancestro vuelve a ese ancestro el bloque
- * contenedor de `position: fixed`. El cajón `fixed inset-0`, pintado dentro del <header>, quedaba
+ * página bajada, SiteHeader envolvía el encabezado en un contenedor con `scale-[0.98]` (y con
+ * «ocultar», `-translate-y-full`; el encoger ya no escala el envoltorio). Un `transform` —igual
+ * que `filter`, `backdrop-filter`, `will-change: transform` o `contain: paint`— en un ancestro
+ * vuelve a ese ancestro el bloque contenedor de `position: fixed`. El cajón `fixed inset-0`,
+ * pintado dentro del <header>, quedaba
  * del tamaño del encabezado (~230 px): el panel «Menú» recortado, el fondo oscuro solo sobre la
  * cabecera (por eso se veía borrosa) y los productos debajo. Con «ocultar» se iba con él.
  *

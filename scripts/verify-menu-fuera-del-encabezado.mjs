@@ -5,13 +5,15 @@
  *   npm run verify:menu-fuera-del-encabezado
  *
  * El bug (2026-11-25, celular de una tienda con «Al bajar: encoger»): con la página bajada,
- * SiteHeader envuelve el encabezado en un contenedor con `scale-[0.98]` (con «ocultar»,
- * `-translate-y-full`). Un `transform` en un ancestro vuelve a ese ancestro el bloque contenedor de
- * `position: fixed`: el cajón «Menú» (`fixed inset-0`) se abría recortado al alto del encabezado
- * (~230 px), con el fondo oscuro solo sobre la cabecera y los productos debajo.
+ * SiteHeader envolvía el encabezado en un contenedor con `scale-[0.98]` (con «ocultar»,
+ * `-translate-y-full`; el encoger ya no escala el envoltorio). Un `transform` en un ancestro
+ * vuelve a ese ancestro el bloque contenedor de `position: fixed`: el cajón «Menú»
+ * (`fixed inset-0`) se abría recortado al alto del encabezado (~230 px), con el fondo oscuro
+ * solo sobre la cabecera y los productos debajo.
  *
  * Qué comprueba (en el fuente; tolera CRLF):
- * 1. El cálculo: el envoltorio de «Al bajar» sí lleva transform (si un día deja de llevarlo, este
+ * 1. El cálculo: el envoltorio de «Al bajar» lleva transform al ocultar (`-translate-y-full`). El
+ *    encoger ya no aplica `scale` en ese envoltorio (si un día deja de haber transform, este
  *    verify sigue valiendo: ningún `fixed` de menú debe depender de que no haya transform arriba).
  * 2. CapaEncabezado: portal a la raíz del sitio (o el body), `display: contents`, copia variables
  *    del <header>, `data-capa-encabezado`, `data-hdr-bp`; Esc, Tab atrapado, foco de vuelta y chat
@@ -34,10 +36,16 @@ const problemas = []
 let casos = 0
 const check = (c, m) => { casos++; if (!c) problemas.push(m) }
 
-// ─── 1. El envoltorio de «Al bajar» lleva transform ─────────────────────────────────────────────
+// ─── 1. El envoltorio de «Al bajar» lleva transform al ocultar; el encoger no escala ─────────────
 const siteHeader = leer('components/site/SiteHeader.tsx')
-check(/-translate-y-full/.test(siteHeader) && /scale-\[0\.98\]/.test(siteHeader),
-  'SiteHeader: no se encontró el transform de «Al bajar» (si cambió, revisa el comentario de CapaEncabezado)')
+const iEnvolver = siteHeader.indexOf('function envolverScroll(')
+const cuerpoEnvolver = iEnvolver >= 0 ? siteHeader.slice(iEnvolver, siteHeader.indexOf('function menuLegado(')) : ''
+check(/-translate-y-full/.test(siteHeader),
+  'SiteHeader: no se encontró el transform de «ocultar al bajar» (si cambió, revisa el comentario de CapaEncabezado)')
+check(!/scale-\[0\.98\]/.test(cuerpoEnvolver) && !/origin-top/.test(cuerpoEnvolver),
+  'SiteHeader: el envoltorio de «Al bajar» ya no aplica scale al encoger (franjas laterales)')
+check(/data-encabezado-encogido/.test(cuerpoEnvolver),
+  'SiteHeader: al encoger marca data-encabezado-encogido (compacta en vertical, ancho 100 %)')
 
 // ─── 2. CapaEncabezado ─────────────────────────────────────────────────────────────────────────
 const capa = leer('components/site/header/CapaEncabezado.tsx')

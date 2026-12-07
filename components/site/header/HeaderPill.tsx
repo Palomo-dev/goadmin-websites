@@ -49,6 +49,7 @@ import { useEstadoTransparente } from './HeaderTransparent';
 import { headerSobreHero } from '@/lib/website/espacioHeader';
 import { opcionesPlantillaTienda } from '@/lib/website/encabezadoPie';
 import { atributoAlBajar, estiloPildora as leerEstiloPildora, opcionesPildora, variablesPildora } from '@/lib/website/pildora';
+import { estiloAltoFilaEncabezado } from './useScrollEncabezado'
 
 /** ¿El enlace lleva a la página actual? La portada solo con la ruta exacta. */
 export function enlaceActivo(hrefEnlace: string, ruta: string): boolean {
@@ -123,7 +124,7 @@ export default function HeaderPill({
         <div className={separacion === null ? 'max-w-7xl mx-auto px-4 md:px-8 md:pt-2' : 'max-w-7xl mx-auto px-4 md:px-8'}>
           {/* Aire arriba y abajo: la isla y el botón circular (76 px) no tocan el borde. */}
           <div className="hidden md:grid grid-cols-[1fr_auto_1fr] items-center gap-4 py-2.5" style={separacion === null
-            ? { minHeight: `${Math.max((settings?.logo_height || 48) + 24, conCirculo ? 96 : 0)}px` }
+            ? estiloAltoFilaEncabezado(Math.max((settings?.logo_height || 48) + 24, conCirculo ? 96 : 0))
             // header_float_offset: separación del borde superior al elemento más alto de la fila (hoy
             // son los 8 + 10 px de relleno: ≈ 18 px; el logo de 48 queda a 20 y la píldora a 22). Sin
             // alto mínimo, para que la fila no recentre y la separación sea la pedida.

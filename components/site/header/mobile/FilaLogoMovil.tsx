@@ -3,6 +3,7 @@
 import type { ReactNode } from 'react'
 import { logoMovil, type AjustesLogo, type LadoLogo } from '@/lib/website/logoEncabezado'
 import { ordenMovil } from '@/lib/website/menuMovil'
+import { estiloAltoFilaEncabezado } from '../useScrollEncabezado'
 
 /**
  * Fila del encabezado en el celular.
@@ -26,7 +27,7 @@ export function FilaLogoMovil({
   minHeight: number
 }) {
   const lado = posicion ?? logoMovil(ajustes)
-  const alto = { minHeight }
+  const alto = estiloAltoFilaEncabezado(minHeight)
   const orden = ordenMovil(ajustes)
   const logoAlineado = <div className={lado === 'center' ? 'flex justify-center' : lado === 'right' ? 'flex justify-end' : 'flex justify-start'}>{logo}</div>
 

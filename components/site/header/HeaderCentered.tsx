@@ -25,6 +25,7 @@ import { useBarraAbajo } from './barraEnFila';
 import { BotonTodasCategorias } from './BotonTodasCategorias';
 import { botonCategoriasBarra } from '@/lib/website/botonCategorias';
 import { useRutaSitio } from '@/lib/outlet/RutaSitioContext';
+import { estiloAltoFilaEncabezado } from './useScrollEncabezado'
 
 export default function HeaderCentered({
   organization,
@@ -68,7 +69,7 @@ export default function HeaderCentered({
       {/* Fila superior: espacio | logo | acciones — z-20 para estar encima de la fila nav */}
       <div className="relative z-20 backdrop-blur-md shadow-sm bg-[var(--header-bg-light)] dark:bg-[var(--header-bg-dark)]" style={{ ...headerBgStyle(settings), ...estiloDivisor(settings, 'bottom') }}>
         <div className="max-w-7xl mx-auto px-4">
-          <div ref={filaRef} className="hidden md:flex items-center justify-between" style={{ minHeight: `${(settings?.logo_height || 48) + 24}px` }}>
+          <div ref={filaRef} className="hidden md:flex items-center justify-between" style={estiloAltoFilaEncabezado((settings?.logo_height || 48) + 24)}>
             <div className="flex-1" />
             <div className="flex-shrink-0">
               <HeaderLogo organization={organization} primaryColor={primaryColor} height={settings?.logo_height || 48} />

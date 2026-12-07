@@ -65,10 +65,10 @@ check(/<div ref=\{setCapaDesplegables\} className="contents" data-capa-desplegab
   const cuerpo = i >= 0 ? siteHeader.slice(i, siteHeader.indexOf('\n  }\n', i)) : ''
   // `envolverScrollActivo`: scroll.activo o el envoltorio que ya trae el HTML (no cambia al hidratar).
   check(/if \(!envolverScrollActivo\) \{\s*return \(\s*<>\s*\{contenido\}\s*\{capaDeDesplegables\}\s*<\/>/.test(cuerpo), 'SiteHeader: sin «Al bajar», la capa va justo después del encabezado')
-  const envoltorio = cuerpo.indexOf("'sticky top-0 z-40'")
+  const envoltorio = cuerpo.search(/sticky top-0 z-40/)
   const capa = cuerpo.indexOf('{capaDeDesplegables}', envoltorio)
   const fija = cuerpo.indexOf('data-capa-fija-encabezado', envoltorio)
-  check(envoltorio > 0 && capa > envoltorio && fija > capa, 'SiteHeader: con «Al bajar», la capa va después del envoltorio con transform (no dentro) y antes de la capa fija')
+  check(envoltorio >= 0 && capa > envoltorio && fija > capa, 'SiteHeader: con «Al bajar», la capa va después del envoltorio (no dentro) y antes de la capa fija')
 }
 check(/envolverScroll\(<ProveedorCapaDesplegables value=\{capaDesplegables\}>\{nodo\}<\/ProveedorCapaDesplegables>\)/.test(siteHeader), 'SiteHeader: da la capa por contexto a todo el encabezado')
 const capaEnc = leer('components/site/header/CapaEncabezado.tsx')

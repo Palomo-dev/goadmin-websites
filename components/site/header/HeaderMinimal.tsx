@@ -43,6 +43,7 @@ import { IconoGuardado } from '@/components/site/IconoGuardado';
 import { itemCategoriasMenu, menuConCategorias } from '@/lib/website/botonCategorias';
 import { SubmenuCategoria } from './mobile/SubmenuCategoria';
 import { FilaCategoriaMovil } from './mobile/CategoriasMovil';
+import { estiloAltoFilaEncabezado } from './useScrollEncabezado'
 
 /**
  * HeaderMinimal
@@ -163,7 +164,7 @@ export default function HeaderMinimal({
       {/* Barra principal */}
       <div className="backdrop-blur-md shadow-sm bg-[var(--header-bg-light)] dark:bg-[var(--header-bg-dark)]" style={{ ...headerBgStyle(settings), ...estiloDivisor(settings, 'bottom') }}>
         <div className="max-w-7xl mx-auto px-4">
-          <div ref={filaRef} className="hidden md:flex items-center justify-between gap-4" style={{ minHeight: `${(settings?.logo_height || 48) + 16}px` }}>
+          <div ref={filaRef} className="hidden md:flex items-center justify-between gap-4" style={estiloAltoFilaEncabezado((settings?.logo_height || 48) + 16)}>
             {/* Logo izquierda */}
             <HeaderLogo
               organization={organization}
@@ -236,7 +237,7 @@ export default function HeaderMinimal({
           {barraAbajo && <div className="hidden md:flex justify-center pb-3" data-barra-abajo="">{barra('w-full max-w-3xl', false)}</div>}
 
           {/* Fila móvil: logo + botón hamburguesa */}
-          <div className="flex md:hidden items-center justify-between gap-2" style={{ minHeight: Math.max(56, Math.round((settings?.logo_height || 48) * 0.85) + 16) }} data-fila-movil="">
+          <div className="flex md:hidden items-center justify-between gap-2" style={estiloAltoFilaEncabezado(Math.max(56, Math.round((settings?.logo_height || 48) * 0.85) + 16))} data-fila-movil="">
             <HeaderLogo
               organization={organization}
               primaryColor={primaryColor}

@@ -32,6 +32,7 @@ import { botonCategoriasBarra } from '@/lib/website/botonCategorias';
 import { barraSiCromo } from './BuscadorCromo';
 import { useBarraAbajo } from './barraEnFila';
 import { useRutaSitio } from '@/lib/outlet/RutaSitioContext';
+import { estiloAltoFilaEncabezado } from './useScrollEncabezado'
 
 /**
  * HeaderMega
@@ -112,7 +113,7 @@ export default function HeaderMega({
       <div className="backdrop-blur-md shadow-sm bg-[var(--header-bg-light)] dark:bg-[var(--header-bg-dark)]" style={{ ...headerBgStyle(settings), ...estiloDivisor(settings, 'bottom') }}>
         {/* Fila superior: logo | BARRA DE BÚSQUEDA GRANDE | acciones */}
         <div className="relative z-20 max-w-7xl mx-auto px-4">
-          <div ref={filaRef} className="hidden md:flex items-center justify-between gap-4" style={{ minHeight: `${(settings?.logo_height || 48) + 20}px` }}>
+          <div ref={filaRef} className="hidden md:flex items-center justify-between gap-4" style={estiloAltoFilaEncabezado((settings?.logo_height || 48) + 20)}>
             {/* Logo izquierda */}
             <HeaderLogo
               organization={organization}

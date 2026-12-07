@@ -5,9 +5,10 @@
  * encabezado.
  *
  * Con «Al bajar» activo (`header_scroll`), SiteHeader envuelve el encabezado en un contenedor que
- * se mueve con `-translate-y-full` (ocultar) o `scale-[0.98]` (encoger). Un `transform` en un
- * ancestro vuelve a ese ancestro el «containing block» de `position: fixed`: la barra inferior
- * subía con el encabezado y desaparecía. SiteHeader deja entonces, como hermana del envoltorio
+ * se mueve con `-translate-y-full` (ocultar). El encoger ya no aplica `scale` en ese envoltorio
+ * (compacta en vertical, ancho al 100 %). Un `transform` en un ancestro vuelve a ese ancestro el
+ * «containing block» de `position: fixed`: la barra inferior subía con el encabezado y
+ * desaparecía. SiteHeader deja entonces, como hermana del envoltorio
  * (mismo padre, así hereda las mismas variables y la misma fuente), una capa sin caja
  * (`display: contents`), y `FueraDelEncabezado` pinta ahí su contenido con un portal.
  *

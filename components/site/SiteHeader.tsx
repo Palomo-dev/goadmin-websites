@@ -518,7 +518,10 @@ export default function SiteHeader({
     // transform del envoltorio lo arrastraba (ver CapaFijaEncabezado).
     return (
       <>
-        <div className={['sticky top-0 z-40', scroll.oculto ? '-translate-y-full transition-transform motion-reduce:transform-none' : scroll.encogido ? 'origin-top scale-[0.98] transition-transform motion-reduce:transform-none' : ''].filter(Boolean).join(' ')}>
+        <div
+          className={['sticky top-0 z-40 w-full', scroll.oculto ? '-translate-y-full transition-transform motion-reduce:transform-none' : ''].filter(Boolean).join(' ')}
+          data-encabezado-encogido={scroll.encogido ? '' : undefined}
+        >
           <ProveedorCapaFija value={capaFija}>{contenido}</ProveedorCapaFija>
         </div>
         {capaDeDesplegables}

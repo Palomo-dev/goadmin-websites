@@ -27,6 +27,7 @@ import { useBarraAbajo } from './barraEnFila';
 import { BotonTodasCategorias } from './BotonTodasCategorias';
 import { botonCategoriasBarra } from '@/lib/website/botonCategorias';
 import { useRutaSitio } from '@/lib/outlet/RutaSitioContext';
+import { estiloAltoFilaEncabezado } from './useScrollEncabezado'
 
 export default function HeaderSplit({
   organization,
@@ -73,7 +74,7 @@ export default function HeaderSplit({
       {settings?.show_topbar && <HeaderTopbar organization={organization} settings={settings} />}
       <div className="backdrop-blur-md shadow-sm bg-[var(--header-bg-light)] dark:bg-[var(--header-bg-dark)]" style={{ ...headerBgStyle(settings), ...estiloDivisor(settings, 'bottom') }}>
         <div className="max-w-7xl mx-auto px-4">
-          <div ref={filaRef} className="hidden md:flex items-center justify-between gap-4" style={{ minHeight: `${(settings?.logo_height || 48) + 16}px` }}>
+          <div ref={filaRef} className="hidden md:flex items-center justify-between gap-4" style={estiloAltoFilaEncabezado((settings?.logo_height || 48) + 16)}>
             {/* Logo */}
             <HeaderLogo organization={organization} primaryColor={primaryColor} height={settings?.logo_height || 48} />
 

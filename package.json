@@ -86,6 +86,7 @@
     "verify:menu-inferior": "node --experimental-strip-types --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/verify-menu-inferior.mjs",
     "verify:menu-inferior-pintado": "node --disable-warning=ExperimentalWarning scripts/verify-menu-inferior-pintado.mjs",
     "verify:menu-fuera-del-encabezado": "node scripts/verify-menu-fuera-del-encabezado.mjs",
+    "verify:encabezado-encoger": "node scripts/verify-encabezado-encoger.mjs",
     "verify:capas-encabezado": "node --experimental-strip-types --import ./scripts/resolver-ts.mjs --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/verify-capas-encabezado.mjs",
     "verify:datos-cabecera": "node --experimental-strip-types --import ./scripts/resolver-ts.mjs --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/verify-datos-cabecera.mjs",
     "verify:constructor-header": "node --experimental-strip-types --import ./scripts/resolver-ts.mjs --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/verify-constructor-header.mjs",

@@ -34,6 +34,7 @@ import { itemCategoriasMenu } from '@/lib/website/botonCategorias'
 import { FilaCategoriaMovil } from './CategoriasMovil'
 import { ProductSearch } from '../../ProductSearch'
 import { CapaEncabezado, useAbrirMenuMovil } from '../CapaEncabezado'
+import { estiloAltoFilaEncabezado } from '../useScrollEncabezado'
 
 /**
  * Header de celular cuando hay estilo, panel, disposición o íconos nuevos.
@@ -158,7 +159,7 @@ export function HeaderMovilConfigurable({
           {...(transparente ? {} : marcaFondoEncabezado(settings))}
         >
           <div className="px-4">
-            <div className="flex items-center gap-2" style={{ minHeight: layout?.headerHeight ?? Math.max(56, altoLogo + 16) }} data-fila-movil="">
+            <div className="flex items-center gap-2" style={estiloAltoFilaEncabezado(layout?.headerHeight ?? Math.max(56, altoLogo + 16))} data-fila-movil="">
               {fila(layout?.arrangement ?? 'logo-acciones-menu', logo, acciones, menuBtn)}
             </div>
             {buscador === 'bar' && (

@@ -359,6 +359,43 @@ header[data-encabezado-transparente='sobre'][data-encabezado-transparente] > div
 header[data-encabezado-transparente='solido'] > div:last-child {
   box-shadow: 0 6px 24px -12px rgba(0, 0, 0, 0.35);
 }
+/* «Al bajar: Encoger» (y «ocultar y encoger» al reaparecer). El envoltorio sticky ya no lleva
+   scale-[0.98]: esa escala reducía también el fondo de cada barra y dejaba franjas a los lados
+   (~10 px en 1024, ~13 px en 1280, ~4 px en 390). Las barras siguen al 100 % del ancho; se
+   compacta en vertical con --encoger-y (logo y min-height de las filas). Sin transform en este
+   estado no cambia el containing block de position:fixed. */
+[data-encabezado-encogido] {
+  --encoger-y: 0.88;
+}
+[data-encabezado-encogido],
+[data-encabezado-encogido] header,
+[data-encabezado-encogido] header > * {
+  width: 100%;
+  max-width: 100%;
+}
+/* Topbar (hijo directo del <header>, py-1.5): un poco menos de padding vertical. */
+[data-encabezado-encogido] header > [class*="py-1.5"] {
+  padding-top: 0.25rem;
+  padding-bottom: 0.25rem;
+}
+/* Barra del menú (h-12 de HeaderCentered / HeaderMega): un poco más baja. No toca el buscador ni los íconos. */
+[data-encabezado-encogido] header nav.h-12,
+[data-encabezado-encogido] header div.hidden.md\:flex.items-center.h-12 {
+  height: 2.5rem;
+}
+[data-encabezado-encogido] header [data-barra-abajo] {
+  padding-bottom: 0.5rem;
+}
+[data-logo-encabezado] img,
+header [style*="min-height"] {
+  transition: height 0.2s ease, width 0.2s ease, min-height 0.2s ease, padding 0.2s ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-logo-encabezado] img,
+  header [style*="min-height"] {
+    transition: none;
+  }
+}
 /* Encabezado «Píldora» (components/site/header/HeaderPill.tsx, header_style 'pill'): el menú va
    dentro de una píldora; el enlace de la página actual (data-activo) va relleno. Solo el <header>
    con data-encabezado-pildora: ningún otro encabezado cambia. Sobre la portada, píldora de vidrio
