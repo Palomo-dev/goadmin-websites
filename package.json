@@ -21,6 +21,7 @@
     "verify:cache-portada": "node scripts/verify-cache-portada.mjs",
     "verify:secciones-servidor": "node --experimental-strip-types --import ./scripts/resolver-ts.mjs --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/verify-secciones-servidor.mjs",
     "verify:encabezado-servidor": "node --experimental-strip-types --import ./scripts/resolver-ts.mjs --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/verify-encabezado-servidor.mjs",
+    "verify:middleware-host-servicio": "node --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/verify-middleware-host-servicio.mjs",
     "verify:middleware-tiempos": "node --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/verify-middleware-tiempos.mjs",
     "verify:pasarelas-bold-mp": "node --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/verify-pasarelas-bold-mp.mjs",
     "verify:bold-ventana": "node --experimental-strip-types --import ./scripts/resolver-ts.mjs --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/verify-bold-ventana.mjs",

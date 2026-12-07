@@ -11,6 +11,8 @@
  *     · sin valor bueno → se guarda un resultado negativo durante `ttlNegativoMs` (10–15 s) y se
  *       devuelve `null`: la petición sigue sin redirigir ni reescribir (fail open) y las siguientes
  *       no vuelven a colgarse en la misma consulta.
+ * - `ttlPorValor` (opcional) acorta o alarga la vigencia según el valor guardado: p. ej. un
+ *   «el host no existe» se guarda solo unos segundos y un «sí existe» los minutos de siempre.
  * - Al llegar a `max` entradas se descarta la más vieja (orden de inserción del Map), no todo.
  *
  * Los registros llevan solo el nombre de la caché: nunca hosts, consultas ni valores.
@@ -28,10 +30,12 @@ interface Entrada<V> {
   expira: number
 }
 
-export interface OpcionesCache {
+export interface OpcionesCache<V = unknown> {
   nombre: string
   ttlMs: number
   ttlNegativoMs?: number
+  /** Vigencia de un valor bueno concreto (ms); `undefined` = `ttlMs`. */
+  ttlPorValor?: (valor: V) => number | undefined
   max?: number
   /** Reloj (pruebas). */
   ahora?: () => number
@@ -44,15 +48,17 @@ export class CacheResistente<V> {
   readonly nombre: string
   private readonly ttlMs: number
   private readonly ttlNegativoMs: number
+  private readonly ttlPorValor?: (valor: V) => number | undefined
   private readonly max: number
   private readonly ahora: () => number
   private readonly mapa = new Map<string, Entrada<V>>()
   private readonly enCurso = new Map<string, Promise<V | null>>()
 
-  constructor(o: OpcionesCache) {
+  constructor(o: OpcionesCache<V>) {
     this.nombre = o.nombre
     this.ttlMs = o.ttlMs
     this.ttlNegativoMs = o.ttlNegativoMs ?? TTL_NEGATIVO_MS
+    this.ttlPorValor = o.ttlPorValor
     this.max = o.max ?? MAX_ENTRADAS
     this.ahora = o.ahora ?? Date.now
   }
@@ -85,7 +91,8 @@ export class CacheResistente<V> {
         resultado = FALLO
       }
       if (resultado !== FALLO) {
-        this.guardar(clave, { valor: resultado, tieneValor: true, expira: this.ahora() + this.ttlMs })
+        const ttl = this.ttlPorValor?.(resultado) ?? this.ttlMs
+        this.guardar(clave, { valor: resultado, tieneValor: true, expira: this.ahora() + ttl })
         return resultado
       }
       const previa = this.mapa.get(clave)

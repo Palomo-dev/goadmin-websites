@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import type { NextRequest } from 'next/server'
 import { createServerClient } from '@supabase/ssr'
+import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { MARCA_SESION_CORTA, opcionesCookieSesion } from '@/lib/auth/sesionCorta'
 import { esSlugReservado } from '@/lib/outlet/rutaSitio'
 import {
@@ -37,6 +38,34 @@ function matchSystemDomain(hostname: string): string | null {
   return best
 }
 
+// --- Cliente de LECTURA para resolver host, dominio y sede (sin la sesión del visitante) ---
+// Incidente 2026-12-06 19:15–19:21 COT: la portada de org 358 dio «Sitio no encontrado». Estas
+// consultas salían por el cliente con cookies (el que refresca la sesión): con un visitante
+// logueado, PostgREST recibía `apikey` de servicio pero `Authorization` = el JWT del visitante
+// (rol `authenticated`), aplicaba el RLS (organization_domains solo la ven los miembros de su
+// organización) y respondía `[]` con 200. El middleware lo tomó por «el host no existe» y lo
+// guardó 5 min. Ahora toda resolución de host usa este cliente: service role, SIN cookies ni
+// sesión, con el mismo fetch con tiempo límite y presupuesto. El cliente con cookies solo hace
+// `getUser()`. Se crea perezosamente: con las cachés vigentes no se construye nunca.
+type ClienteLectura = () => SupabaseClient | null
+
+function crearClienteLectura(presupuesto: PresupuestoBase): ClienteLectura {
+  let cliente: SupabaseClient | null | undefined
+  return () => {
+    if (cliente !== undefined) return cliente
+    const clave = process.env.SUPABASE_SERVICE_ROLE_KEY
+    // Sin la clave de servicio no hay forma de leer el host sin RLS: NO se usa la anon ni la
+    // sesión (daría vacío falso); las consultas devuelven FALLO y la petición sigue (fail open).
+    cliente = clave
+      ? createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, clave, {
+          auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+          global: { fetch: crearFetchConTiempo({ ms: MW_CONSULTA_MS, origen: 'middleware', presupuesto }) },
+        })
+      : null
+    return cliente
+  }
+}
+
 // --- Caché en memoria para resolveBranchOrgByCustomDomain ---
 // El middleware corre en Edge; la misma instancia atiende múltiples requests,
 // así que este caché module-level evita repetir las 2 queries por cada request.
@@ -55,10 +84,12 @@ const branchDomainCache = new CacheResistente<{ orgIdentifier: string } | null>(
  * Devuelve { orgIdentifier } o null si no hay match (o si la base falla y no hay valor anterior).
  */
 async function resolveBranchOrgByCustomDomain(
-  supabase: ReturnType<typeof createServerClient>,
+  cliente: ClienteLectura,
   host: string,
 ): Promise<{ orgIdentifier: string } | null> {
   return branchDomainCache.obtener(host, async () => {
+    const supabase = cliente()
+    if (!supabase) return FALLO
     const { data: branch, error } = await supabase
       .from('branches')
       .select('organization_id')
@@ -96,9 +127,11 @@ const orgPorDominioCache = new CacheResistente<number | null>({
 })
 
 async function sedesPublicadasPorSlug(
-  supabase: ReturnType<typeof createServerClient>,
+  cliente: ClienteLectura,
 ): Promise<Map<string, SedeRuta[]>> {
   const porSlug = await sedesRutaCache.obtener('todas', async () => {
+    const supabase = cliente()
+    if (!supabase) return FALLO
     const { data, error } = await supabase
       .from('branches')
       .select('slug, organization_id, organizations!branches_organization_id_fkey(subdomain)')
@@ -125,10 +158,12 @@ async function sedesPublicadasPorSlug(
 }
 
 async function orgDeDominio(
-  supabase: ReturnType<typeof createServerClient>,
+  cliente: ClienteLectura,
   host: string,
 ): Promise<number | null> {
   return orgPorDominioCache.obtener(host, async () => {
+    const supabase = cliente()
+    if (!supabase) return FALLO
     const { data, error } = await supabase
       .from('organization_domains')
       .select('organization_id')
@@ -146,44 +181,79 @@ async function orgDeDominio(
 // como mucho 2 consultas por host y una sonda por principal cada REDIRECCION_TTL_MS.
 const REDIRECCION_TTL_MS = Number(process.env.REDIRECCION_PRINCIPAL_TTL_MS) || 5 * 60 * 1000
 type DominiosDelHost = { dominios: DominioDeOrg[]; esSede: boolean; existe: boolean }
+// «El host no existe» se guarda solo HOST_INEXISTENTE_TTL_MS (nunca los 5 min de un «sí existe»):
+// una tienda recién creada o un vacío raro no deja a nadie en «Sitio no encontrado» minutos.
+const HOST_INEXISTENTE_TTL_MS = 20_000
 const dominiosPorHostCache = new CacheResistente<DominiosDelHost>({
   nombre: 'dominiosPorHostCache', ttlMs: REDIRECCION_TTL_MS, max: BRANCH_DOMAIN_CACHE_MAX,
+  ttlPorValor: (v) => (v.existe ? undefined : HOST_INEXISTENTE_TTL_MS),
 })
 // Valor: la forma, o null = «el principal no sirve la tienda» (respuesta real de la sonda).
 const formaPrincipalCache = new CacheResistente<FormaPrincipal | null>({
   nombre: 'formaPrincipalCache', ttlMs: REDIRECCION_TTL_MS, max: BRANCH_DOMAIN_CACHE_MAX,
 })
 
-/** Dominios activos de la organización del host. null = fallo de la base (no se redirige). */
+/**
+ * Organización del host (y si es dominio de una sede). `FALLO` = error o tiempo agotado de la base.
+ * `organizationId: null` = la consulta respondió sin filas.
+ */
+async function leerOrgDelHost(
+  supabase: SupabaseClient,
+  tenant: { subdomain: string | null; customDomainHost: string | null },
+): Promise<{ organizationId: number | null; esSede: boolean } | typeof FALLO> {
+  if (tenant.customDomainHost) {
+    const { data, error } = await supabase
+      .from('organization_domains')
+      .select('organization_id, branch_id')
+      .eq('host', tenant.customDomainHost)
+      .eq('is_active', true)
+      .eq('status', 'verified')
+      .maybeSingle()
+    if (error) return FALLO
+    const fila = data as { organization_id: number; branch_id: number | null } | null
+    return {
+      organizationId: fila?.organization_id ?? null,
+      esSede: fila?.branch_id !== null && fila?.branch_id !== undefined,
+    }
+  }
+  if (tenant.subdomain) {
+    const { data, error } = await supabase
+      .from('organizations')
+      .select('id')
+      .eq('subdomain', tenant.subdomain.toLowerCase())
+      .maybeSingle()
+    if (error) return FALLO
+    return { organizationId: (data as { id: number } | null)?.id ?? null, esSede: false }
+  }
+  return { organizationId: null, esSede: false }
+}
+
+/**
+ * Dominios activos de la organización del host. null = fallo de la base (no se redirige, no se
+ * reescribe a «no encontrado»).
+ *
+ * Un resultado sin filas NO se da por «no existe» a la primera: se repite UNA vez la consulta con
+ * el mismo cliente de servicio y solo si también viene vacía se responde `existe: false` (que se
+ * guarda unos segundos, no 5 min). Mientras tanto la caché sigue sirviendo el último «sí existe»
+ * (CacheResistente conserva el valor bueno si la 2.ª consulta falla). Sin SUPABASE_SERVICE_ROLE_KEY
+ * o con un error/tiempo agotado: FALLO (fail open).
+ */
 async function dominiosDelHost(
-  supabase: ReturnType<typeof createServerClient>,
+  cliente: ClienteLectura,
   tenant: { subdomain: string | null; customDomainHost: string | null },
 ): Promise<DominiosDelHost | null> {
   const clave = tenant.customDomainHost ? `d:${tenant.customDomainHost}` : `s:${(tenant.subdomain || '').toLowerCase()}`
   return dominiosPorHostCache.obtener(clave, async () => {
-    let organizationId: number | null = null
-    let esSede = false
-    if (tenant.customDomainHost) {
-      const { data, error } = await supabase
-        .from('organization_domains')
-        .select('organization_id, branch_id')
-        .eq('host', tenant.customDomainHost)
-        .eq('is_active', true)
-        .eq('status', 'verified')
-        .maybeSingle()
-      if (error) return FALLO
-      const fila = data as { organization_id: number; branch_id: number | null } | null
-      organizationId = fila?.organization_id ?? null
-      esSede = fila?.branch_id !== null && fila?.branch_id !== undefined
-    } else if (tenant.subdomain) {
-      const { data, error } = await supabase
-        .from('organizations')
-        .select('id')
-        .eq('subdomain', tenant.subdomain.toLowerCase())
-        .maybeSingle()
-      if (error) return FALLO
-      organizationId = (data as { id: number } | null)?.id ?? null
+    const supabase = cliente()
+    if (!supabase) return FALLO
+    let lectura = await leerOrgDelHost(supabase, tenant)
+    if (lectura === FALLO) return FALLO
+    if (lectura.organizationId === null) {
+      // Vacío: confirmar con una 2.ª consulta antes de dar el host por inexistente.
+      lectura = await leerOrgDelHost(supabase, tenant)
+      if (lectura === FALLO) return FALLO
     }
+    const { organizationId, esSede } = lectura
     let dominios: DominioDeOrg[] = []
     if (organizationId !== null && !esSede) {
       const { data, error } = await supabase
@@ -231,13 +301,13 @@ async function formaCacheada(principal: string, presupuesto: PresupuestoBase): P
 
 /** Host del principal al que redirigir esta petición, o null (se atiende aquí, como antes). */
 async function destinoAlPrincipal(
-  supabase: ReturnType<typeof createServerClient>,
+  cliente: ClienteLectura,
   request: NextRequest,
   tenant: { subdomain: string | null; customDomainHost: string | null },
   presupuesto: PresupuestoBase,
 ): Promise<string | null> {
   try {
-    const datos = await dominiosDelHost(supabase, tenant)
+    const datos = await dominiosDelHost(cliente, tenant)
     if (!datos || datos.esSede) return null
     const principal = principalPropio(datos.dominios)
     if (!principal) return null
@@ -263,17 +333,17 @@ async function destinoAlPrincipal(
  * del host. `null` en cualquier otro caso (y entonces nada cambia).
  */
 async function sedeDelPrefijo(
-  supabase: ReturnType<typeof createServerClient>,
+  cliente: ClienteLectura,
   pathname: string,
   tenant: { subdomain: string | null; customDomainHost: string | null },
 ): Promise<{ slug: string; resto: string } | null> {
   const [, primero = '', ...resto] = pathname.split('/')
   if (!primero || esSlugReservado(primero) || !/^[a-z0-9-]+$/i.test(primero)) return null
-  const candidatas = (await sedesPublicadasPorSlug(supabase)).get(primero.toLowerCase())
+  const candidatas = (await sedesPublicadasPorSlug(cliente)).get(primero.toLowerCase())
   if (!candidatas || candidatas.length === 0) return null
   let coincide = false
   if (tenant.customDomainHost) {
-    const organizationId = await orgDeDominio(supabase, tenant.customDomainHost)
+    const organizationId = await orgDeDominio(cliente, tenant.customDomainHost)
     coincide = organizationId !== null && candidatas.some((c) => c.organizationId === organizationId)
   } else if (tenant.subdomain) {
     const sub = tenant.subdomain.toLowerCase()
@@ -337,7 +407,7 @@ export async function middleware(request: NextRequest) {
   // (RLS no abre branches/organizations a anon): se registra en lugar de fallar
   // en silencio. No se lanza aquí para no tumbar cada request del sitio.
   if (!process.env.SUPABASE_SERVICE_ROLE_KEY) {
-    console.error('[middleware] Falta SUPABASE_SERVICE_ROLE_KEY: la resolución de dominios de sucursal quedará deshabilitada')
+    console.error('[middleware] Falta SUPABASE_SERVICE_ROLE_KEY: no se puede resolver el host sin RLS; la petición sigue sin redirigir ni reescribir a «sitio no encontrado» (fail open)')
   }
   const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
   // «Recordarme» sin marcar: el refresco del token no vuelve a poner 400 días (lib/auth/sesionCorta.ts).
@@ -345,6 +415,9 @@ export async function middleware(request: NextRequest) {
 
   // Presupuesto de base de datos de ESTA petición (consultas + sonda) y fetch con tiempo límite.
   const presupuesto = crearPresupuesto(MW_PRESUPUESTO_BD_MS)
+  // Resolución de host/dominio/sede: cliente de servicio SIN sesión del visitante (ver arriba).
+  const clienteLectura = crearClienteLectura(presupuesto)
+  // Cliente con cookies: SOLO para `getUser()` (refresco de la sesión del visitante).
   const supabase = createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     supabaseKey,
@@ -434,7 +507,7 @@ export async function middleware(request: NextRequest) {
     if (parts.length >= 3) {
       // Candidato a outlet por sub-subdomain en dominio custom (ej: hotel.tugranhotel.com).
       // Lookup REAL en BD: si branches.custom_domain = effectiveHost, es un outlet.
-      const branchRow = await resolveBranchOrgByCustomDomain(supabase, effectiveHost)
+      const branchRow = await resolveBranchOrgByCustomDomain(clienteLectura, effectiveHost)
       if (branchRow?.orgIdentifier) {
         isCustomOutletDomain = true
         subdomain = branchRow.orgIdentifier // identificador de la org
@@ -460,7 +533,7 @@ export async function middleware(request: NextRequest) {
     !rutaSinRedireccion(url.pathname) &&
     !request.headers.has(CABECERA_SONDA)
   ) {
-    const destino = await destinoAlPrincipal(supabase, request, {
+    const destino = await destinoAlPrincipal(clienteLectura, request, {
       subdomain: isCustomDomain ? null : subdomain,
       customDomainHost: isCustomDomain ? effectiveHost : null,
     }, presupuesto)
@@ -506,7 +579,7 @@ export async function middleware(request: NextRequest) {
   // por host —sub-subdominio o dominio propio de sede— el primer segmento es una página).
   let respuesta: NextResponse = supabaseResponse
   if (!outletSubdomain && !isCustomOutletDomain && !esArchivoPorHost) {
-    const sede = await sedeDelPrefijo(supabase, url.pathname, {
+    const sede = await sedeDelPrefijo(clienteLectura, url.pathname, {
       subdomain: isCustomDomain ? null : subdomain,
       customDomainHost: isCustomDomain ? effectiveHost : null,
     })
@@ -556,7 +629,7 @@ export async function middleware(request: NextRequest) {
     !esVistaPrevia &&
     (request.method === 'GET' || request.method === 'HEAD')
   ) {
-    const datos = await dominiosDelHost(supabase, {
+    const datos = await dominiosDelHost(clienteLectura, {
       subdomain: isCustomDomain ? null : subdomain,
       customDomainHost: isCustomDomain ? effectiveHost : null,
     })
